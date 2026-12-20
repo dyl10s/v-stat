@@ -136,7 +136,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     aiozc = await ha_zeroconf.async_get_async_instance(hass)
 
     def _on_service(
-        _zc, service_type: str, name: str, state_change: ServiceStateChange
+        zeroconf, service_type: str, name: str, state_change: ServiceStateChange
     ) -> None:
         if state_change in (ServiceStateChange.Added, ServiceStateChange.Updated):
             hass.async_create_task(
