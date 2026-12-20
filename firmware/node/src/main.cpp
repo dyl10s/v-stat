@@ -4,6 +4,7 @@
 #include <esp_now.h>
 #include <esp_wifi.h>
 #include <esp_sleep.h>
+#include <driver/gpio.h>
 #include <mbedtls/sha256.h>
 #include <OneWire.h>
 #include <DallasTemperature.h>
@@ -254,6 +255,8 @@ size_t build_packet(uint8_t *packet, const ImuReading &imu, float wine_temp,
 void go_to_sleep() {
   pinMode(PIN_LED, OUTPUT);
   digitalWrite(PIN_LED, LOW);
+  gpio_hold_en(GPIO_NUM_48);
+  gpio_deep_sleep_hold_en();
   Serial.flush();
   esp_sleep_enable_timer_wakeup(SLEEP_SECONDS * 1000000ULL);
   esp_deep_sleep_start();
@@ -263,6 +266,8 @@ void go_to_sleep() {
 
 void setup() {
   Serial.begin(115200);
+  gpio_deep_sleep_hold_dis();
+  gpio_hold_dis(GPIO_NUM_48);
   pinMode(PIN_LED, OUTPUT);
   digitalWrite(PIN_LED, LOW);
 
