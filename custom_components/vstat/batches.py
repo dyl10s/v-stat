@@ -88,6 +88,30 @@ class BatchManager:
         await self.async_save()
         return active
 
+    async def async_resume_batch(self, node: str, batch_id: str) -> dict | None:
+        nd = self._node(node)
+        target = next((batch for batch in nd["batches"] if batch.get("id") == batch_id), None)
+        if target is None:
+            return None
+        active = self.active_batch(node)
+        if active is not None and active.get("id") != batch_id:
+            active["ended_at"] = _now_iso()
+        target["ended_at"] = None
+        nd["active_id"] = batch_id
+        await self.async_save()
+        return target
+
+    async def async_delete_batch(self, node: str, batch_id: str) -> bool:
+        nd = self._node(node)
+        before = len(nd["batches"])
+        nd["batches"] = [batch for batch in nd["batches"] if batch.get("id") != batch_id]
+        if len(nd["batches"]) == before:
+            return False
+        if nd.get("active_id") == batch_id:
+            nd["active_id"] = None
+        await self.async_save()
+        return True
+
     async def async_set_active_og(self, node: str, value: float | None) -> None:
         active = self.active_batch(node)
         if active is None:

@@ -158,6 +158,24 @@ def _register_batch_services(hass: HomeAssistant, manager: BatchManager) -> None
             await manager.async_set_active_og(node, current_og)
         await manager.async_stop_batch(node)
 
+    async def async_handle_resume_batch(call: ServiceCall) -> None:
+        node = str(call.data["node"])
+        batch_id = str(call.data["batch_id"])
+        active = manager.active_batch(node)
+        if active is not None and active.get("id") != batch_id:
+            current_og = _get_active_og_value(hass, node)
+            if current_og is not None:
+                await manager.async_set_active_og(node, current_og)
+        batch = await manager.async_resume_batch(node, batch_id)
+        if batch is not None:
+            _set_number_native_value(
+                _get_number_entity(hass, node, "starting_gravity"),
+                batch.get("starting_gravity"),
+            )
+
+    async def async_handle_delete_batch(call: ServiceCall) -> None:
+        await manager.async_delete_batch(str(call.data["node"]), str(call.data["batch_id"]))
+
     hass.services.async_register(
         DOMAIN,
         "start_batch",
@@ -175,6 +193,28 @@ def _register_batch_services(hass: HomeAssistant, manager: BatchManager) -> None
         "stop_batch",
         async_handle_stop_batch,
         schema=vol.Schema({vol.Required("node"): str}),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "resume_batch",
+        async_handle_resume_batch,
+        schema=vol.Schema(
+            {
+                vol.Required("node"): str,
+                vol.Required("batch_id"): str,
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "delete_batch",
+        async_handle_delete_batch,
+        schema=vol.Schema(
+            {
+                vol.Required("node"): str,
+                vol.Required("batch_id"): str,
+            }
+        ),
     )
 
 

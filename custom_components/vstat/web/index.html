@@ -997,6 +997,38 @@
     .batch-input:focus { border-color: var(--gold); }
     .batch-chip-meta { color: var(--muted); font-size: 10px; margin-left: 4px; }
 
+    .batch-headline {
+      margin-top: 6px;
+      color: var(--gold-bright);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    .batch-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding: 14px 16px;
+      border-radius: 15px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(0, 0, 0, 0.18);
+      margin-bottom: 10px;
+    }
+    .batch-item-name {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 19px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .batch-item-meta { margin-top: 5px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .batch-item-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .batch-empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+
     .fade-in { animation: fadeIn 0.45s ease both; }
 
     @keyframes fadeIn {
@@ -1141,6 +1173,8 @@
           renderDetailBatchFilter();
         } else if (S.view === "cellar") {
           updateCellar();
+        } else if (S.view === "batches" && S.detailNode) {
+          renderBatchesList(S.detailNode);
         }
       } catch (_) {}
     }
@@ -1456,6 +1490,7 @@
             <div>
               <div class="eyebrow">${escapeHtml(node.name)}</div>
               <h2>${escapeHtml(node.label)}</h2>
+              <div class="batch-headline" id="${node.id}-batch-headline">No active batch</div>
             </div>
             <span class="status muted" id="${node.id}-status">No data</span>
           </div>
@@ -1525,12 +1560,12 @@
             <div class="meta-row">
               <span>Voltage <strong id="${node.id}-voltage">\u2014</strong></span>
               <span>Est. ABV <strong id="${node.id}-abv">\u2014</strong></span>
-              <span>Active batch <strong id="${node.id}-active-batch">\u2014</strong></span>
               <span>Last update <strong id="${node.id}-last-update">waiting for data</strong></span>
             </div>
           </div>
           <div class="card-actions">
             <button class="btn" type="button" data-detail-node="${node.id}">View details &amp; history</button>
+            <button class="btn" type="button" data-batches-node="${node.id}" style="margin-left:8px">Batches</button>
           </div>
         </article>
       `;
@@ -1573,6 +1608,9 @@
       `;
       main.querySelectorAll("[data-detail-node]").forEach((button) => {
         button.addEventListener("click", () => setView("detail", true, button.dataset.detailNode));
+      });
+      main.querySelectorAll("[data-batches-node]").forEach((button) => {
+        button.addEventListener("click", () => setView("batches", true, button.dataset.batchesNode));
       });
       renderExportRangeButtons();
       const exportBtn = document.getElementById("export-all-csv");
@@ -1681,8 +1719,17 @@
           }
         }
         const { active: activeBatch } = nodeBatchInfo(node);
-        const batchEl = document.getElementById(`${node.id}-active-batch`);
-        if (batchEl) batchEl.textContent = activeBatch ? activeBatch.name : "\u2014";
+        const headlineEl = document.getElementById(`${node.id}-batch-headline`);
+        if (headlineEl) {
+          if (activeBatch) {
+            const ogText = activeBatch.starting_gravity !== null && activeBatch.starting_gravity !== undefined
+              ? ` \u00b7 OG ${Number(activeBatch.starting_gravity).toFixed(3)}`
+              : "";
+            headlineEl.textContent = `${activeBatch.name}${ogText}`;
+          } else {
+            headlineEl.textContent = "No active batch";
+          }
+        }
         const lastEl = document.getElementById(`${node.id}-last-update`);
         if (lastEl) lastEl.textContent = rel(lastUpdate);
       }
@@ -1716,6 +1763,7 @@
             <div class="btn-row" style="margin:0 0 12px">
               <button class="btn" type="button" id="detail-back">Back to Hydrometers</button>
               <button class="btn" type="button" id="detail-open-calibration">Calibration</button>
+              <button class="btn" type="button" id="detail-open-batches">Batches</button>
             </div>
             <h1>${escapeHtml(node.label)} <span class="accent">Details</span></h1>
             <p>${escapeHtml(node.name)} · every live item, full historical readings, and starting gravity for ABV.</p>
@@ -1835,6 +1883,7 @@
 
       document.getElementById("detail-back").addEventListener("click", () => setView("cellar"));
       document.getElementById("detail-open-calibration").addEventListener("click", () => setView("calibration", true, node.id));
+      document.getElementById("detail-open-batches").addEventListener("click", () => setView("batches", true, node.id));
       const ogInput = document.getElementById("detail-og-input");
       ogInput.addEventListener("input", () => {
         ogInput.dataset.dirty = "1";
@@ -1952,6 +2001,142 @@
       const sgEl = document.getElementById("cal-live-sg");
       if (sgEl) sgEl.textContent = sg === null ? "—" : sg.toFixed(4);
       updateDetailCalibrationValues();
+    }
+
+    function formatDuration(ms) {
+      if (!Number.isFinite(ms) || ms < 0) return "\u2014";
+      const totalMin = Math.floor(ms / 60000);
+      const days = Math.floor(totalMin / 1440);
+      const hours = Math.floor((totalMin % 1440) / 60);
+      const mins = totalMin % 60;
+      const parts = [];
+      if (days) parts.push(`${days}d`);
+      if (hours) parts.push(`${hours}h`);
+      if (!days) parts.push(`${mins}m`);
+      return parts.join(" ");
+    }
+
+    function renderBatches(nodeId) {
+      const node = NODES.find((n) => n.id === nodeId) || NODES[0];
+      if (!node) {
+        setView("cellar");
+        return;
+      }
+      S.detailNode = node;
+      const main = document.getElementById("main");
+      main.innerHTML = `
+        <section class="hero fade-in">
+          <div>
+            <div class="btn-row" style="margin:0 0 12px">
+              <button class="btn" type="button" id="batches-back-detail">Back to ${escapeHtml(node.label)}</button>
+              <button class="btn" type="button" id="batches-back-hydrometers">Hydrometers</button>
+            </div>
+            <h1>${escapeHtml(node.label)} <span class="accent">Batches</span></h1>
+            <p>Manage fermentation batches for ${escapeHtml(node.name)}. Stopped batches keep their history; resume or delete them here.</p>
+          </div>
+          <div class="hero-meta">
+            <span class="pill">Active batch <strong id="batches-active-name">\u2014</strong></span>
+          </div>
+        </section>
+        <section class="card section fade-in">
+          <div class="step"><div class="step-num">B</div><h2>Saved Batches</h2></div>
+          <div id="batches-list"></div>
+        </section>
+      `;
+      document.getElementById("batches-back-detail").addEventListener("click", () => setView("detail", true, node.id));
+      document.getElementById("batches-back-hydrometers").addEventListener("click", () => setView("cellar"));
+      renderBatchesList(node);
+      fetchBatches();
+    }
+
+    function renderBatchesList(node) {
+      if (!node) return;
+      const container = document.getElementById("batches-list");
+      if (!container) return;
+      const { batches, active } = nodeBatchInfo(node);
+      const activeEl = document.getElementById("batches-active-name");
+      if (activeEl) activeEl.textContent = active ? active.name : "None";
+      if (!batches.length) {
+        container.innerHTML = `<div class="batch-empty">No batches yet. Open <strong>${escapeHtml(node.label)} Details</strong> and press Start New Batch.</div>`;
+        return;
+      }
+      const sorted = [...batches].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+      container.innerHTML = sorted.map((batch) => {
+        const isActive = active && batch.id === active.id;
+        const start = new Date(batch.started_at);
+        const end = batch.ended_at ? new Date(batch.ended_at) : new Date();
+        const duration = formatDuration(end.getTime() - start.getTime());
+        const ogText = batch.starting_gravity !== null && batch.starting_gravity !== undefined
+          ? ` \u00b7 OG ${Number(batch.starting_gravity).toFixed(3)}`
+          : "";
+        const endText = batch.ended_at ? end.toLocaleString() : "Ongoing";
+        return `
+          <div class="batch-item">
+            <div>
+              <div class="batch-item-name">
+                ${escapeHtml(batch.name)}
+                <span class="status ${isActive ? "live" : "muted"}">${isActive ? "Active" : "Stopped"}</span>
+              </div>
+              <div class="batch-item-meta">
+                Started ${start.toLocaleString()} \u00b7 Ended ${endText} \u00b7 Duration ${duration}${ogText}
+              </div>
+            </div>
+            <div class="batch-item-actions">
+              <button class="btn" type="button" data-view-batch="${escapeHtml(batch.id)}">View readings</button>
+              ${isActive ? "" : `<button class="btn primary" type="button" data-resume-batch="${escapeHtml(batch.id)}">Resume Batch</button>`}
+              <button class="btn" type="button" data-delete-batch="${escapeHtml(batch.id)}">Delete</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+      container.querySelectorAll("[data-view-batch]").forEach((button) => {
+        button.addEventListener("click", () => {
+          S.detailBatch = button.dataset.viewBatch;
+          S.detailHistoryLoaded = false;
+          S.detailHistoryKey = null;
+          setView("detail", true, node.id);
+        });
+      });
+      container.querySelectorAll("[data-resume-batch]").forEach((button) => {
+        button.addEventListener("click", () => resumeBatch(node, button.dataset.resumeBatch));
+      });
+      container.querySelectorAll("[data-delete-batch]").forEach((button) => {
+        button.addEventListener("click", () => deleteBatch(node, button.dataset.deleteBatch));
+      });
+    }
+
+    async function resumeBatch(node, batchId) {
+      const { batches, active } = nodeBatchInfo(node);
+      const target = batches.find((batch) => batch.id === batchId);
+      if (!target) return;
+      let message = `Resume "${target.name}"?`;
+      if (active && active.id !== batchId) {
+        message += ` The currently active batch "${active.name}" will be stopped.`;
+      }
+      if (!window.confirm(message)) return;
+      try {
+        await callHaService("vstat", "resume_batch", { node: node.id, batch_id: batchId });
+        await fetchBatches();
+        renderBatchesList(node);
+        showToast(`Batch "${target.name}" resumed`);
+      } catch (_) {
+        showToast("Could not resume batch");
+      }
+    }
+
+    async function deleteBatch(node, batchId) {
+      const { batches } = nodeBatchInfo(node);
+      const target = batches.find((batch) => batch.id === batchId);
+      if (!target) return;
+      if (!window.confirm(`Delete batch "${target.name}"? Its readings stay in Home Assistant history, but the batch grouping will be removed.`)) return;
+      try {
+        await callHaService("vstat", "delete_batch", { node: node.id, batch_id: batchId });
+        await fetchBatches();
+        renderBatchesList(node);
+        showToast(`Batch "${target.name}" deleted`);
+      } catch (_) {
+        showToast("Could not delete batch");
+      }
     }
 
     function updateDetailBatch() {
@@ -2902,7 +3087,7 @@
 
     function setView(view, push = true, nodeId = null) {
       const previousNodeId = S.detailNode ? S.detailNode.id : null;
-      if (view === "detail" || view === "calibration") {
+      if (view === "detail" || view === "calibration" || view === "batches") {
         const node = NODES.find((n) => n.id === nodeId) ||
           (S.detailNode ? NODES.find((n) => n.id === S.detailNode.id) : null) ||
           NODES[0];
@@ -2916,18 +3101,19 @@
       } else {
         S.view = view === "config" ? "config" : "cellar";
       }
-      document.getElementById("tab-cellar").classList.toggle("active", S.view === "cellar" || S.view === "detail" || S.view === "calibration");
+      document.getElementById("tab-cellar").classList.toggle("active", S.view === "cellar" || S.view === "detail" || S.view === "calibration" || S.view === "batches");
       document.getElementById("tab-config").classList.toggle("active", S.view === "config");
       if (push) {
         const url = new URL(window.location.href);
         url.searchParams.set("view", S.view);
-        if ((S.view === "detail" || S.view === "calibration") && S.detailNode) url.searchParams.set("node", S.detailNode.id);
+        if ((S.view === "detail" || S.view === "calibration" || S.view === "batches") && S.detailNode) url.searchParams.set("node", S.detailNode.id);
         else url.searchParams.delete("node");
         window.history.replaceState({}, "", url.toString());
       }
       if (S.view === "cellar") renderCellar();
       else if (S.view === "detail") renderDetail(S.detailNode?.id);
       else if (S.view === "calibration") renderCalibration(S.detailNode?.id);
+      else if (S.view === "batches") renderBatches(S.detailNode?.id);
       else renderConfig();
     }
 
