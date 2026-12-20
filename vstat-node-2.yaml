@@ -7,8 +7,8 @@ substitutions:
   # MAC of the gateway ESP32 (the device running vstat-gateway.yaml).
   gateway_mac: "98:88:E0:71:14:C8"
   # Deep-sleep timing. Report period is roughly awake_time + sleep_time.
-  awake_time: 5s
-  sleep_time: 55s
+  awake_time: 4s
+  sleep_time: 596s
   # ESP32-S3 Super Mini (HW-747) pins.
   i2c_sda: GPIO8
   i2c_scl: GPIO9
@@ -102,7 +102,7 @@ sensor:
     attenuation: 12db
     samples: 8
     sampling_mode: avg
-    update_interval: 60s
+    update_interval: 2s
     filters:
       - multiply: 2.0
 
