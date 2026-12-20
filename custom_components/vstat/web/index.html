@@ -969,6 +969,8 @@
       gap: 10px;
       margin-top: 12px;
     }
+    .advanced-metric[data-chart-metric] { cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease; }
+    .advanced-metric[data-chart-metric]:hover { transform: translateY(-2px); border-color: var(--line-strong); }
     .advanced-metric .sub { margin-top: 4px; color: var(--muted); font-size: 10px; line-height: 1.35; }
     .advanced-metric .value { font-size: 19px; }
 
@@ -1135,7 +1137,16 @@
       { id: "tilt", label: "Tilt", decimals: 2, unit: "\u00b0", subKey: "tilt" },
       { id: "wine_temperature", label: "Wine Temperature", decimals: 1, unit: "\u00b0F", subKey: "temp", convert: (v) => v * 9 / 5 + 32 },
       { id: "battery", label: "Battery", decimals: 0, unit: "%", subKey: "batt" },
-      { id: "battery_voltage", label: "Battery Voltage", decimals: 2, unit: "V", subKey: "volt" }
+      { id: "battery_voltage", label: "Battery Voltage", decimals: 2, unit: "V", subKey: "volt" },
+      { id: "brix", label: "Brix", decimals: 1, unit: "\u00b0Bx", source: "specific_gravity", derive: (v) => brixFromSg(v) },
+      { id: "potential_abv", label: "Potential ABV", decimals: 1, unit: "%", source: "specific_gravity", derive: (v) => Math.max(0, (v - 1) * 131.25) },
+      { id: "gravity_points", label: "Gravity Points", decimals: 0, unit: " pts", source: "specific_gravity", derive: (v) => (v - 1) * 1000 },
+      { id: "sg_rate", label: "SG Drop / Day", decimals: 4, unit: "/day", source: "specific_gravity", rate: true },
+      { id: "brix_rate", label: "Brix Drop / Day", decimals: 2, unit: "\u00b0Bx/day", source: "specific_gravity", derive: (v) => brixFromSg(v), rate: true },
+      { id: "attenuation", label: "Apparent Attenuation", decimals: 1, unit: "%", source: "specific_gravity", derive: (v, ctx) => (ctx.og !== null && ctx.og > 1.0 ? ((ctx.og - v) / (ctx.og - 1.0)) * 100 : null) },
+      { id: "final_abv", label: "Est. ABV if Dry", decimals: 1, unit: "%", source: "specific_gravity", derive: (_v, ctx) => (ctx.og === null ? null : Math.max(0, (ctx.og - 0.990) * 131.25)) },
+      { id: "og_brix", label: "OG Brix", decimals: 1, unit: "\u00b0Bx", source: "specific_gravity", derive: (_v, ctx) => (ctx.og === null ? null : brixFromSg(ctx.og)) },
+      { id: "batch_days", label: "Days in Batch", decimals: 2, unit: "d", source: "specific_gravity", derive: (_v, ctx, ts) => (ctx.batch && ctx.batch.started_at ? (ts - Date.parse(ctx.batch.started_at)) / 86400000 : null) }
     ];
 
     const S = {
@@ -1921,20 +1932,20 @@
           <div class="step"><div class="step-num">A</div><h2>Advanced Analytics</h2></div>
           <p>Derived winemaking metrics from your live readings and the selected history window. Approximations are for guidance, not lab analysis.</p>
           <div class="advanced-grid">
-            <div class="result-card advanced-metric"><div class="label">Brix</div><div class="value" id="adv-brix">\u2014</div><div class="sub">Estimated sugar content</div></div>
-            <div class="result-card advanced-metric"><div class="label">Potential ABV</div><div class="value" id="adv-potential-abv">\u2014</div><div class="sub">Remaining from current SG</div></div>
-            <div class="result-card advanced-metric"><div class="label">Gravity Points</div><div class="value" id="adv-points">\u2014</div><div class="sub">(SG \u2212 1) \u00d7 1000</div></div>
-            <div class="result-card advanced-metric"><div class="label">Temperature</div><div class="value" id="adv-temp-f">\u2014</div><div class="sub">Wine probe (\u00b0F)</div></div>
-            <div class="result-card advanced-metric"><div class="label">SG Drop / Day</div><div class="value" id="adv-sg-rate">\u2014</div><div class="sub">From selected history</div></div>
-            <div class="result-card advanced-metric"><div class="label">Brix Drop / Day</div><div class="value" id="adv-brix-rate">\u2014</div><div class="sub">From selected history</div></div>
-            <div class="result-card advanced-metric"><div class="label">Apparent Attenuation</div><div class="value" id="adv-attenuation">\u2014</div><div class="sub">Needs starting gravity</div></div>
-            <div class="result-card advanced-metric"><div class="label">Est. ABV if Dry</div><div class="value" id="adv-final-abv">\u2014</div><div class="sub">Targets SG 0.990</div></div>
-            <div class="result-card advanced-metric"><div class="label">OG Brix</div><div class="value" id="adv-og-brix">\u2014</div><div class="sub">Brix at starting gravity</div></div>
-            <div class="result-card advanced-metric"><div class="label">Days in Batch</div><div class="value" id="adv-batch-days">\u2014</div><div class="sub">Active fermentation batch</div></div>
+            <div class="result-card advanced-metric" data-chart-metric="brix"><div class="label">Brix</div><div class="value" id="adv-brix">\u2014</div><div class="sub">Estimated sugar content</div></div>
+            <div class="result-card advanced-metric" data-chart-metric="potential_abv"><div class="label">Potential ABV</div><div class="value" id="adv-potential-abv">\u2014</div><div class="sub">Remaining from current SG</div></div>
+            <div class="result-card advanced-metric" data-chart-metric="gravity_points"><div class="label">Gravity Points</div><div class="value" id="adv-points">\u2014</div><div class="sub">(SG \u2212 1) \u00d7 1000</div></div>
+            <div class="result-card advanced-metric" data-chart-metric="wine_temperature"><div class="label">Temperature</div><div class="value" id="adv-temp-f">\u2014</div><div class="sub">Wine probe (\u00b0F)</div></div>
+            <div class="result-card advanced-metric" data-chart-metric="sg_rate"><div class="label">SG Drop / Day</div><div class="value" id="adv-sg-rate">\u2014</div><div class="sub">From selected history</div></div>
+            <div class="result-card advanced-metric" data-chart-metric="brix_rate"><div class="label">Brix Drop / Day</div><div class="value" id="adv-brix-rate">\u2014</div><div class="sub">From selected history</div></div>
+            <div class="result-card advanced-metric" data-chart-metric="attenuation"><div class="label">Apparent Attenuation</div><div class="value" id="adv-attenuation">\u2014</div><div class="sub">Needs starting gravity</div></div>
+            <div class="result-card advanced-metric" data-chart-metric="final_abv"><div class="label">Est. ABV if Dry</div><div class="value" id="adv-final-abv">\u2014</div><div class="sub">Targets SG 0.990</div></div>
+            <div class="result-card advanced-metric" data-chart-metric="og_brix"><div class="label">OG Brix</div><div class="value" id="adv-og-brix">\u2014</div><div class="sub">Brix at starting gravity</div></div>
+            <div class="result-card advanced-metric" data-chart-metric="batch_days"><div class="label">Days in Batch</div><div class="value" id="adv-batch-days">\u2014</div><div class="sub">Active fermentation batch</div></div>
           </div>
         </section>
 
-        <section class="card section fade-in">
+        <section class="card section fade-in" id="history-section">
           <div class="history-head">
             <div class="step"><div class="step-num">H</div><h2>Historical Readings</h2></div>
             <div class="range-buttons" id="detail-ranges"></div>
@@ -1988,6 +1999,14 @@
       renderDetailRangeButtons();
       renderDetailMetricButtons();
       renderDetailBatchFilter();
+      main.querySelectorAll("[data-chart-metric]").forEach((tile) => {
+        tile.addEventListener("click", () => {
+          S.detailMetric = tile.dataset.chartMetric;
+          renderDetailMetricButtons();
+          renderDetailHistory();
+          document.getElementById("history-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      });
       updateDetail();
       if (S.detailHistoryLoaded && S.detailHistoryKey === `${node.id}:${S.detailBatch}:${S.detailRangeHours}`) {
         renderDetailHistory();
@@ -2691,13 +2710,46 @@
       return Array.from(buckets.values()).sort((a, b) => b.latest - a.latest);
     }
 
+    function detailMetricSeries(metric, node) {
+      const source = metric.source || metric.id;
+      const base = S.detailHistory[`sensor.${node.id}_${source}`] || [];
+      const selected = selectedDetailBatch(node);
+      const active = selected || nodeBatchInfo(node).active;
+      const ogFromBatch = selected && selected.starting_gravity !== null && selected.starting_gravity !== undefined
+        ? Number(selected.starting_gravity) : null;
+      const ctx = {
+        og: Number.isFinite(ogFromBatch) ? ogFromBatch : toNumber(S.states[`number.${node.id}_starting_gravity`]),
+        batch: active
+      };
+      const points = [];
+      for (const [ts, raw] of base) {
+        const value = metric.derive ? metric.derive(raw, ctx, ts) : raw;
+        if (Number.isFinite(value)) points.push([ts, value]);
+      }
+      if (!metric.rate) return points;
+      return rateSeries(points, 6 * 3600 * 1000);
+    }
+
+    function rateSeries(points, windowMs) {
+      const out = [];
+      for (let i = 0; i < points.length; i++) {
+        let j = i;
+        while (j > 0 && points[i][0] - points[j][0] < windowMs) j--;
+        const spanDays = (points[i][0] - points[j][0]) / 86400000;
+        if (spanDays <= 0) continue;
+        const rate = (points[i][1] - points[j][1]) / spanDays;
+        if (Number.isFinite(rate)) out.push([points[i][0], rate]);
+      }
+      return out;
+    }
+
     function renderDetailHistory() {
       if (S.view !== "detail" || !S.detailNode) return;
       const node = S.detailNode;
       S.detailRows = buildReadingRows(S.detailHistory, node);
       renderDetailTable();
       const metric = DETAIL_METRICS.find((m) => m.id === S.detailMetric) || DETAIL_METRICS[0];
-      drawDetailChart(S.detailHistory[`sensor.${node.id}_${metric.id}`] || [], metric, node);
+      drawDetailChart(detailMetricSeries(metric, node), metric, node);
       const csvBtn = document.getElementById("detail-csv");
       if (csvBtn) {
         const active = DETAIL_RANGES.find((r) => r.hours === S.detailRangeHours);
