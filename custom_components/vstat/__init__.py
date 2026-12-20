@@ -10,16 +10,18 @@ from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
+import voluptuous as vol
 from aiohttp import web
 from zeroconf import ServiceStateChange
 from zeroconf.asyncio import AsyncServiceBrowser
 
 from homeassistant.components import frontend, http, webhook, zeroconf as ha_zeroconf
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
 
+from .batches import BatchManager
 from .const import (
     CONF_WEBHOOK_ID,
     DOMAIN,
@@ -84,6 +86,96 @@ class VStatIconView(http.HomeAssistantView):
 
     async def get(self, request: web.Request) -> web.Response:
         return web.Response(body=ICON_PNG, content_type="image/png")
+
+
+class VStatBatchesView(http.HomeAssistantView):
+    url = "/api/vstat/batches"
+    name = "api:vstat:batches"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._hass = hass
+
+    async def get(self, request: web.Request) -> web.Response:
+        manager = self._hass.data.get(DOMAIN, {}).get("_batch_manager")
+        return web.json_response(manager.snapshot() if manager else {"nodes": {}})
+
+
+def _get_number_entity(hass: HomeAssistant, node: str, key: str):
+    for runtime in hass.data.get(DOMAIN, {}).values():
+        if not isinstance(runtime, dict):
+            continue
+        entity = runtime.get(RUNTIME_NUMBERS, {}).get(f"{node}:{key}")
+        if entity is not None:
+            return entity
+    return None
+
+
+def _get_active_og_value(hass: HomeAssistant, node: str) -> float | None:
+    entity = _get_number_entity(hass, node, "starting_gravity")
+    if entity is None:
+        return None
+    value = getattr(entity, "native_value", None)
+    if isinstance(value, (int, float)) and math.isfinite(value):
+        return float(value)
+    return None
+
+
+def _set_number_native_value(entity, value) -> None:
+    if entity is None:
+        return
+    entity._attr_native_value = value
+    if getattr(entity, "hass", None) is not None:
+        entity.async_write_ha_state()
+
+
+def _register_batch_services(hass: HomeAssistant, manager: BatchManager) -> None:
+    async def async_handle_start_batch(call: ServiceCall) -> None:
+        node = str(call.data["node"])
+        active = manager.active_batch(node)
+        current_og = _get_active_og_value(hass, node)
+        if active is not None and current_og is not None:
+            await manager.async_set_active_og(node, current_og)
+
+        if "starting_gravity" in call.data:
+            starting = call.data.get("starting_gravity")
+        elif active is not None:
+            starting = None
+        else:
+            starting = current_og
+
+        await manager.async_start_batch(
+            node,
+            call.data.get("name"),
+            float(starting) if starting is not None else None,
+        )
+        _set_number_native_value(_get_number_entity(hass, node, "starting_gravity"), starting)
+
+    async def async_handle_stop_batch(call: ServiceCall) -> None:
+        node = str(call.data["node"])
+        current_og = _get_active_og_value(hass, node)
+        if current_og is not None:
+            await manager.async_set_active_og(node, current_og)
+        await manager.async_stop_batch(node)
+
+    hass.services.async_register(
+        DOMAIN,
+        "start_batch",
+        async_handle_start_batch,
+        schema=vol.Schema(
+            {
+                vol.Required("node"): str,
+                vol.Optional("name"): str,
+                vol.Optional("starting_gravity"): vol.Coerce(float),
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "stop_batch",
+        async_handle_stop_batch,
+        schema=vol.Schema({vol.Required("node"): str}),
+    )
 
 
 def _register_panels(hass: HomeAssistant) -> None:
@@ -172,10 +264,19 @@ async def _async_broadcast_config(hass: HomeAssistant, entry: ConfigEntry) -> No
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     domain_data = hass.data.setdefault(DOMAIN, {})
+    manager = domain_data.get("_batch_manager")
+    if manager is None:
+        manager = BatchManager(hass)
+        await manager.async_load()
+        domain_data["_batch_manager"] = manager
+    if "_services_registered" not in domain_data:
+        _register_batch_services(hass, manager)
+        domain_data["_services_registered"] = True
     if "_views" not in domain_data:
         hass.http.register_view(VStatWebView())
         hass.http.register_view(VStatPanelJsView())
         hass.http.register_view(VStatIconView())
+        hass.http.register_view(VStatBatchesView(hass))
         domain_data["_views"] = True
     _register_panels(hass)
 
@@ -339,7 +440,9 @@ def _recompute_specific_gravity(runtime: dict, node_slug: str) -> None:
         entity.set_value(_compute_sg_state(runtime, node_slug))
 
 
-def _ensure_number_entities(runtime: dict, node_slug: str, node_name: str) -> None:
+def _ensure_number_entities(
+    hass: HomeAssistant, runtime: dict, node_slug: str, node_name: str
+) -> None:
     add_numbers = runtime.get(RUNTIME_ADD_NUMBERS)
     if add_numbers is None:
         return
@@ -352,11 +455,17 @@ def _ensure_number_entities(runtime: dict, node_slug: str, node_name: str) -> No
             numbers[storage_key] = entity
             new_entities.append(entity)
 
+    def og_changed(value: float, slug: str = node_slug) -> None:
+        manager = hass.data.get(DOMAIN, {}).get("_batch_manager")
+        if manager is not None:
+            hass.async_create_task(manager.async_set_active_og(slug, value))
+
     ensure(
         "starting_gravity",
         VStatNumber(
             node_slug, node_name, "starting_gravity", "Starting Gravity", "mdi:flask",
             0.980, 1.200, 0.001,
+            on_change=og_changed,
         ),
     )
     cal_specs = (
@@ -393,7 +502,7 @@ def _handle_node_update(hass: HomeAssistant, runtime: dict, payload: dict) -> No
     if add_entities is None:
         return
 
-    _ensure_number_entities(runtime, node_slug, node_name)
+    _ensure_number_entities(hass, runtime, node_slug, node_name)
 
     if "tilt" in sensors and isinstance(sensors["tilt"], dict):
         tilt_value = _parse_state_float(sensors["tilt"].get("state"))

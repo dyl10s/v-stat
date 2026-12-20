@@ -688,6 +688,8 @@
 
     .btn:hover { background: rgba(232, 185, 106, 0.14); border-color: var(--gold); }
 
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
     .btn.primary {
       background: linear-gradient(135deg, rgba(232, 185, 106, 0.95), rgba(201, 137, 58, 0.95));
       color: #2a0a15;
@@ -981,6 +983,20 @@
 
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+    .batch-input {
+      flex: 1;
+      min-width: 200px;
+      padding: 11px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--line-strong);
+      background: rgba(0, 0, 0, 0.35);
+      color: var(--ink);
+      font-size: 14px;
+      outline: none;
+    }
+    .batch-input:focus { border-color: var(--gold); }
+    .batch-chip-meta { color: var(--muted); font-size: 10px; margin-left: 4px; }
+
     .fade-in { animation: fadeIn 0.45s ease both; }
 
     @keyframes fadeIn {
@@ -1029,7 +1045,7 @@
         </div>
       </div>
       <nav class="tabs" aria-label="V-Stat views">
-        <button type="button" data-view="cellar" id="tab-cellar">Batches</button>
+        <button type="button" data-view="cellar" id="tab-cellar">Hydrometers</button>
         <button type="button" data-view="config" id="tab-config">Setup &amp; Calibration</button>
       </nav>
       <div class="conn">
@@ -1050,8 +1066,8 @@
 
   <script>
     const NODES = [
-      { id: "v_stat_node_1", label: "Batch 1", name: "V-Stat Node 1", accent: "#e8b96a" },
-      { id: "v_stat_node_2", label: "Batch 2", name: "V-Stat Node 2", accent: "#e88aa2" }
+      { id: "v_stat_node_1", label: "Hydrometer 1", name: "V-Stat Node 1", accent: "#e8b96a" },
+      { id: "v_stat_node_2", label: "Hydrometer 2", name: "V-Stat Node 2", accent: "#e88aa2" }
     ];
 
     const GATEWAY_ENTITIES = [
@@ -1094,8 +1110,67 @@
       detailLoading: false,
       detailRows: [],
       detailChart: null,
-      exportRangeHours: 24
+      exportRangeHours: 24,
+      batches: {},
+      detailBatch: "all"
     };
+
+    async function callHaService(domain, service, data) {
+      const res = await fetch(`/api/services/${domain}/${service}`, {
+        method: "POST",
+        headers: { ...authHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify(data)
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      try {
+        return await res.json();
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function fetchBatches() {
+      if (!getToken()) return;
+      try {
+        const res = await fetch("/api/vstat/batches", { headers: authHeaders(), cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        S.batches = data && data.nodes ? data.nodes : {};
+        if (S.view === "detail" && S.detailNode) {
+          updateDetailBatch();
+          renderDetailBatchFilter();
+        } else if (S.view === "cellar") {
+          updateCellar();
+        }
+      } catch (_) {}
+    }
+
+    function nodeBatchInfo(node) {
+      const nd = S.batches[node.id] || { batches: [], active_id: null };
+      const batches = Array.isArray(nd.batches) ? nd.batches : [];
+      const active = batches.find((batch) => batch.id === nd.active_id) || null;
+      return { batches, active, activeId: nd.active_id || null };
+    }
+
+    function batchWindow(batch) {
+      const started = Date.parse(batch.started_at);
+      const ended = batch.ended_at ? Date.parse(batch.ended_at) : Date.now();
+      return {
+        start: Number.isFinite(started) ? started : Date.now(),
+        end: Number.isFinite(ended) ? ended : Date.now()
+      };
+    }
+
+    function batchForTimestamp(node, ts) {
+      const nd = S.batches[node.id];
+      if (!nd || !Array.isArray(nd.batches)) return null;
+      for (const batch of nd.batches) {
+        const started = Date.parse(batch.started_at);
+        const ended = batch.ended_at ? Date.parse(batch.ended_at) : Infinity;
+        if (Number.isFinite(started) && ts >= started && ts <= ended + 1000) return batch;
+      }
+      return null;
+    }
 
     function allEntities() {
       const list = [...GATEWAY_ENTITIES];
@@ -1237,13 +1312,34 @@
       return hist;
     }
 
-    async function fetchHistoryRange(entities, hours) {
-      const end = new Date();
-      const start = new Date(end.getTime() - hours * 3600 * 1000);
-      const url = `/api/history/period/${encodeURIComponent(start.toISOString())}?filter_entity_id=${encodeURIComponent(entities.join(","))}&end_time=${encodeURIComponent(end.toISOString())}&minimal_response&no_attributes`;
+    async function fetchHistoryWindow(entities, startDate, endDate) {
+      const url = `/api/history/period/${encodeURIComponent(startDate.toISOString())}?filter_entity_id=${encodeURIComponent(entities.join(","))}&end_time=${encodeURIComponent(endDate.toISOString())}&minimal_response&no_attributes`;
       const res = await fetch(url, { headers: authHeaders(), cache: "no-store" });
       if (!res.ok) return {};
       return parseHistoryData(await res.json());
+    }
+
+    async function fetchHistoryRange(entities, hours) {
+      const end = new Date();
+      const start = new Date(end.getTime() - hours * 3600 * 1000);
+      return fetchHistoryWindow(entities, start, end);
+    }
+
+    function selectedDetailBatch(node) {
+      if (!node || S.detailBatch === "all") return null;
+      const { batches } = nodeBatchInfo(node);
+      return batches.find((batch) => batch.id === S.detailBatch) || null;
+    }
+
+    function detailHistoryWindow(node) {
+      const batch = selectedDetailBatch(node);
+      if (batch) {
+        const win = batchWindow(batch);
+        return { start: new Date(win.start), end: new Date(win.end), batch };
+      }
+      const end = new Date();
+      const start = new Date(end.getTime() - S.detailRangeHours * 3600 * 1000);
+      return { start, end, batch: null };
     }
 
     async function fetchHistory() {
@@ -1264,15 +1360,16 @@
     async function fetchDetailHistory(force = false) {
       const node = S.detailNode;
       if (!node || !getToken()) return;
-      const key = `${node.id}:${S.detailRangeHours}`;
+      const key = `${node.id}:${S.detailBatch}:${S.detailRangeHours}`;
       if (!force && S.detailHistoryKey === key && S.detailHistoryLoaded) return;
       S.detailLoading = true;
       if (S.view === "detail") updateDetailHistoryMeta();
       const suffixes = ["specific_gravity", "tilt", "wine_temperature", "battery", "battery_voltage"];
       const entities = suffixes.map((suffix) => `sensor.${node.id}_${suffix}`);
+      const windowInfo = detailHistoryWindow(node);
       try {
-        const hist = await fetchHistoryRange(entities, S.detailRangeHours);
-        if (S.detailNode !== node || S.detailRangeHours !== key.split(":")[1] * 1) return;
+        const hist = await fetchHistoryWindow(entities, windowInfo.start, windowInfo.end);
+        if (S.detailNode !== node || key !== `${node.id}:${S.detailBatch}:${S.detailRangeHours}`) return;
         S.detailHistory = hist;
         S.detailHistoryKey = key;
         S.detailHistoryLoaded = true;
@@ -1428,6 +1525,7 @@
             <div class="meta-row">
               <span>Voltage <strong id="${node.id}-voltage">\u2014</strong></span>
               <span>Est. ABV <strong id="${node.id}-abv">\u2014</strong></span>
+              <span>Active batch <strong id="${node.id}-active-batch">\u2014</strong></span>
               <span>Last update <strong id="${node.id}-last-update">waiting for data</strong></span>
             </div>
           </div>
@@ -1582,6 +1680,9 @@
             abvEl.textContent = "\u2014";
           }
         }
+        const { active: activeBatch } = nodeBatchInfo(node);
+        const batchEl = document.getElementById(`${node.id}-active-batch`);
+        if (batchEl) batchEl.textContent = activeBatch ? activeBatch.name : "\u2014";
         const lastEl = document.getElementById(`${node.id}-last-update`);
         if (lastEl) lastEl.textContent = rel(lastUpdate);
       }
@@ -1612,7 +1713,10 @@
       main.innerHTML = `
         <section class="hero fade-in">
           <div>
-            <button class="btn back-btn" type="button" id="detail-back" style="margin-bottom:12px">Back to Batches</button>
+            <div class="btn-row" style="margin:0 0 12px">
+              <button class="btn" type="button" id="detail-back">Back to Hydrometers</button>
+              <button class="btn" type="button" id="detail-open-calibration">Calibration</button>
+            </div>
             <h1>${escapeHtml(node.label)} <span class="accent">Details</span></h1>
             <p>${escapeHtml(node.name)} · every live item, full historical readings, and starting gravity for ABV.</p>
           </div>
@@ -1620,6 +1724,24 @@
             <span class="status muted" id="detail-status">No data</span>
             <span class="pill">Last update <strong id="detail-last-update">\u2014</strong></span>
           </div>
+        </section>
+
+        <section class="card section fade-in">
+          <div class="history-head">
+            <div class="step"><div class="step-num">B</div><h2>Fermentation Batch</h2></div>
+            <span class="status muted" id="detail-batch-status">No active batch</span>
+          </div>
+          <div class="live-grid detail-live-grid">
+            <div class="live-box"><div class="label">Active Batch</div><div class="value" style="font-size:18px" id="detail-batch-active-name">—</div><div class="sub" id="detail-batch-active-sub">No batch started</div></div>
+            <div class="live-box"><div class="label">Batch Started</div><div class="value" style="font-size:18px" id="detail-batch-started">—</div><div class="sub">Timestamp</div></div>
+            <div class="live-box"><div class="label">Saved Batches</div><div class="value" id="detail-batch-count">0</div><div class="sub">Archived history preserved</div></div>
+          </div>
+          <div class="og-input-row">
+            <input class="batch-input" id="detail-batch-name" type="text" placeholder="New batch name (optional, e.g. Cabernet)" />
+            <button class="btn primary" type="button" id="detail-start-batch">Start New Batch</button>
+            <button class="btn" type="button" id="detail-stop-batch">Stop Batch</button>
+          </div>
+          <p class="subtle" style="margin:0">Starting a new batch archives the current batch with its time range and starting gravity. Past batches remain available in the history filter and CSV export.</p>
         </section>
 
         <section class="detail-grid">
@@ -1680,44 +1802,10 @@
 
         <section class="card section fade-in">
           <div class="history-head">
-            <div class="step"><div class="step-num">CAL</div><h2>Calibration</h2></div>
-          </div>
-          <p>SG is calculated dynamically from this batch's tilt and calibration values. Changes apply immediately — no firmware reflash.</p>
-          <div class="live-grid detail-live-grid">
-            <div class="live-box"><div class="label">SG Offset</div><div class="value" id="detail-cal-offset">\u2014</div><div class="sub">Reference SG</div></div>
-            <div class="live-box"><div class="label">Tilt Reference</div><div class="value" id="detail-cal-ref">\u2014</div><div class="sub">Tilt at reference</div></div>
-            <div class="live-box"><div class="label">SG Scale</div><div class="value" id="detail-cal-scale">\u2014</div><div class="sub">SG change per degree</div></div>
-          </div>
-          <h3>Recalibrate from two reference points</h3>
-          <p>Float the hydrometer in two solutions with known SG (or take the current live tilt at each reference), then apply the recalculation.</p>
-          <div class="calc" style="margin-top:10px">
-            <div class="calc-grid">
-              <label>Reference SG 1 <input id="detail-cal-sg1" type="number" step="0.001" value="1.000" inputmode="decimal" /></label>
-              <label>Tilt 1 (°) <input id="detail-cal-t1" type="number" step="0.1" inputmode="decimal" /></label>
-              <label>Reference SG 2 <input id="detail-cal-sg2" type="number" step="0.001" value="1.030" inputmode="decimal" /></label>
-              <label>Tilt 2 (°) <input id="detail-cal-t2" type="number" step="0.1" inputmode="decimal" /></label>
-            </div>
-            <div class="btn-row">
-              <button class="btn" type="button" id="detail-use-tilt1">Use live tilt as Tilt 1</button>
-              <button class="btn" type="button" id="detail-use-tilt2">Use live tilt as Tilt 2</button>
-            </div>
-            <div class="result-grid">
-              <div class="result-card"><div class="label">sg_offset</div><div class="value" id="detail-cal-out-offset">\u2014</div></div>
-              <div class="result-card"><div class="label">tilt_ref</div><div class="value" id="detail-cal-out-tiltref">\u2014</div></div>
-              <div class="result-card"><div class="label">sg_scale</div><div class="value" id="detail-cal-out-scale">\u2014</div></div>
-            </div>
-            <div class="btn-row" style="margin-top:14px">
-              <button class="btn primary" type="button" id="detail-apply-cal">Apply Calibration to ${escapeHtml(node.label)}</button>
-            </div>
-            <p class="subtle" id="detail-cal-status" style="margin:10px 0 0">Enter both reference points to preview and apply calibration.</p>
-          </div>
-        </section>
-
-        <section class="card section fade-in">
-          <div class="history-head">
             <div class="step"><div class="step-num">H</div><h2>Historical Readings</h2></div>
             <div class="range-buttons" id="detail-ranges"></div>
           </div>
+          <div class="metric-tabs" id="detail-batch-filter"></div>
           <div class="metric-tabs" id="detail-metrics"></div>
           <div class="chart-summary" id="detail-chart-summary"></div>
           <div class="detail-chart-wrap" id="detail-chart-wrap">
@@ -1746,6 +1834,7 @@
       `;
 
       document.getElementById("detail-back").addEventListener("click", () => setView("cellar"));
+      document.getElementById("detail-open-calibration").addEventListener("click", () => setView("calibration", true, node.id));
       const ogInput = document.getElementById("detail-og-input");
       ogInput.addEventListener("input", () => {
         ogInput.dataset.dirty = "1";
@@ -1753,13 +1842,8 @@
       });
       document.getElementById("detail-og-save").addEventListener("click", saveStartingGravity);
       document.getElementById("detail-csv").addEventListener("click", exportDetailCsv);
-      ["detail-cal-sg1", "detail-cal-t1", "detail-cal-sg2", "detail-cal-t2"].forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.addEventListener("input", updateDetailCalPreview);
-      });
-      document.getElementById("detail-use-tilt1").addEventListener("click", () => useDetailLiveTilt("detail-cal-t1"));
-      document.getElementById("detail-use-tilt2").addEventListener("click", () => useDetailLiveTilt("detail-cal-t2"));
-      document.getElementById("detail-apply-cal").addEventListener("click", applyDetailCalibration);
+      document.getElementById("detail-start-batch").addEventListener("click", () => startNewBatch());
+      document.getElementById("detail-stop-batch").addEventListener("click", () => stopCurrentBatch());
       const svg = document.getElementById("detail-chart-svg");
       svg.addEventListener("pointermove", showDetailTooltip);
       svg.addEventListener("pointerdown", showDetailTooltip);
@@ -1768,11 +1852,218 @@
 
       renderDetailRangeButtons();
       renderDetailMetricButtons();
+      renderDetailBatchFilter();
       updateDetail();
-      if (S.detailHistoryLoaded && S.detailHistoryKey === `${node.id}:${S.detailRangeHours}`) {
+      if (S.detailHistoryLoaded && S.detailHistoryKey === `${node.id}:${S.detailBatch}:${S.detailRangeHours}`) {
         renderDetailHistory();
       }
+      fetchBatches();
       fetchDetailHistory();
+    }
+
+    function renderCalibration(nodeId) {
+      const node = NODES.find((n) => n.id === nodeId) || NODES[0];
+      if (!node) {
+        setView("cellar");
+        return;
+      }
+      S.detailNode = node;
+      const main = document.getElementById("main");
+      main.innerHTML = `
+        <section class="hero fade-in">
+          <div>
+            <div class="btn-row" style="margin:0 0 12px">
+              <button class="btn" type="button" id="cal-back-detail">Back to ${escapeHtml(node.label)}</button>
+              <button class="btn" type="button" id="cal-back-hydrometers">Hydrometers</button>
+            </div>
+            <h1>${escapeHtml(node.label)} <span class="accent">Calibration</span></h1>
+            <p>Recalibrate tilt to specific gravity for this hydrometer. Values are stored in Home Assistant and apply immediately.</p>
+          </div>
+          <div class="hero-meta">
+            <span class="status muted" id="cal-status">No data</span>
+            <span class="pill">Tilt <strong id="cal-live-tilt">—</strong></span>
+            <span class="pill">SG <strong id="cal-live-sg">—</strong></span>
+          </div>
+        </section>
+
+        <section class="card section fade-in">
+          <div class="step"><div class="step-num">CAL</div><h2>Current Calibration</h2></div>
+          <p>SG = sg_offset + sg_scale × (tilt − tilt_ref)</p>
+          <div class="live-grid detail-live-grid">
+            <div class="live-box"><div class="label">SG Offset</div><div class="value" id="detail-cal-offset">—</div><div class="sub">Reference SG</div></div>
+            <div class="live-box"><div class="label">Tilt Reference</div><div class="value" id="detail-cal-ref">—</div><div class="sub">Tilt at reference</div></div>
+            <div class="live-box"><div class="label">SG Scale</div><div class="value" id="detail-cal-scale">—</div><div class="sub">SG change per degree</div></div>
+          </div>
+        </section>
+
+        <section class="card section fade-in">
+          <div class="step"><div class="step-num">2P</div><h2>Recalibrate from Two Reference Points</h2></div>
+          <p>Float the hydrometer in two solutions with known SG (or take the current live tilt at each reference), then apply the recalculation.</p>
+          <div class="calc" style="margin-top:10px">
+            <div class="calc-grid">
+              <label>Reference SG 1 <input id="detail-cal-sg1" type="number" step="0.001" value="1.000" inputmode="decimal" /></label>
+              <label>Tilt 1 (°) <input id="detail-cal-t1" type="number" step="0.1" inputmode="decimal" /></label>
+              <label>Reference SG 2 <input id="detail-cal-sg2" type="number" step="0.001" value="1.030" inputmode="decimal" /></label>
+              <label>Tilt 2 (°) <input id="detail-cal-t2" type="number" step="0.1" inputmode="decimal" /></label>
+            </div>
+            <div class="btn-row">
+              <button class="btn" type="button" id="detail-use-tilt1">Use live tilt as Tilt 1</button>
+              <button class="btn" type="button" id="detail-use-tilt2">Use live tilt as Tilt 2</button>
+            </div>
+            <div class="result-grid">
+              <div class="result-card"><div class="label">sg_offset</div><div class="value" id="detail-cal-out-offset">—</div></div>
+              <div class="result-card"><div class="label">tilt_ref</div><div class="value" id="detail-cal-out-tiltref">—</div></div>
+              <div class="result-card"><div class="label">sg_scale</div><div class="value" id="detail-cal-out-scale">—</div></div>
+            </div>
+            <div class="btn-row" style="margin-top:14px">
+              <button class="btn primary" type="button" id="detail-apply-cal">Apply Calibration to ${escapeHtml(node.label)}</button>
+            </div>
+            <p class="subtle" id="detail-cal-status" style="margin:10px 0 0">Enter both reference points to preview and apply calibration.</p>
+          </div>
+        </section>
+      `;
+
+      document.getElementById("cal-back-detail").addEventListener("click", () => setView("detail", true, node.id));
+      document.getElementById("cal-back-hydrometers").addEventListener("click", () => setView("cellar"));
+      ["detail-cal-sg1", "detail-cal-t1", "detail-cal-sg2", "detail-cal-t2"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener("input", updateDetailCalPreview);
+      });
+      document.getElementById("detail-use-tilt1").addEventListener("click", () => useDetailLiveTilt("detail-cal-t1"));
+      document.getElementById("detail-use-tilt2").addEventListener("click", () => useDetailLiveTilt("detail-cal-t2"));
+      document.getElementById("detail-apply-cal").addEventListener("click", applyDetailCalibration);
+      updateCalibration();
+    }
+
+    function updateCalibration() {
+      if (S.view !== "calibration" || !S.detailNode) return;
+      const node = S.detailNode;
+      const tilt = toNumber(nodeState(node, "tilt"));
+      const sg = toNumber(nodeState(node, "specific_gravity"));
+      const lastUpdate = toTimestamp(nodeState(node, "last_update"));
+      const status = statusFor(lastUpdate);
+      const statusEl = document.getElementById("cal-status");
+      if (statusEl) {
+        statusEl.textContent = status.text;
+        statusEl.className = `status ${status.cls}`;
+      }
+      const tiltEl = document.getElementById("cal-live-tilt");
+      if (tiltEl) tiltEl.textContent = tilt === null ? "—" : `${tilt.toFixed(1)}°`;
+      const sgEl = document.getElementById("cal-live-sg");
+      if (sgEl) sgEl.textContent = sg === null ? "—" : sg.toFixed(4);
+      updateDetailCalibrationValues();
+    }
+
+    function updateDetailBatch() {
+      if (S.view !== "detail" || !S.detailNode) return;
+      const node = S.detailNode;
+      const { batches, active } = nodeBatchInfo(node);
+      const statusEl = document.getElementById("detail-batch-status");
+      if (statusEl) {
+        statusEl.textContent = active ? "Active" : (batches.length ? "Idle" : "Not started");
+        statusEl.className = `status ${active ? "live" : batches.length ? "warn" : "muted"}`;
+      }
+      const nameEl = document.getElementById("detail-batch-active-name");
+      if (nameEl) nameEl.textContent = active ? active.name : (batches.length ? "No active batch" : "—");
+      const subEl = document.getElementById("detail-batch-active-sub");
+      if (subEl) {
+        if (active && active.starting_gravity !== null && active.starting_gravity !== undefined) {
+          subEl.textContent = `OG ${Number(active.starting_gravity).toFixed(3)}`;
+        } else if (active) {
+          subEl.textContent = "No starting gravity set";
+        } else {
+          subEl.textContent = "Start a batch to track fermentation history";
+        }
+      }
+      const startedEl = document.getElementById("detail-batch-started");
+      if (startedEl) startedEl.textContent = active ? new Date(active.started_at).toLocaleString() : "—";
+      const countEl = document.getElementById("detail-batch-count");
+      if (countEl) countEl.textContent = String(batches.length);
+      const stopBtn = document.getElementById("detail-stop-batch");
+      if (stopBtn) stopBtn.disabled = !active;
+      const startBtn = document.getElementById("detail-start-batch");
+      if (startBtn) startBtn.textContent = active ? "Start Next Batch" : "Start New Batch";
+    }
+
+    function renderDetailBatchFilter() {
+      if (S.view !== "detail" || !S.detailNode) return;
+      const container = document.getElementById("detail-batch-filter");
+      if (!container) return;
+      const node = S.detailNode;
+      const { batches, active } = nodeBatchInfo(node);
+      if (S.detailBatch !== "all" && !batches.some((batch) => batch.id === S.detailBatch)) {
+        S.detailBatch = "all";
+      }
+      const buttons = [
+        `<button type="button" class="chip-btn ${S.detailBatch === "all" ? "active" : ""}" data-batch-filter="all">All History</button>`
+      ];
+      for (const batch of [...batches].reverse()) {
+        const activeTag = active && batch.id === active.id ? " · active" : "";
+        const ogTag = batch.starting_gravity !== null && batch.starting_gravity !== undefined
+          ? ` · OG ${Number(batch.starting_gravity).toFixed(3)}` : "";
+        buttons.push(
+          `<button type="button" class="chip-btn ${S.detailBatch === batch.id ? "active" : ""}" data-batch-filter="${escapeHtml(batch.id)}">${escapeHtml(batch.name)}${activeTag}${ogTag}</button>`
+        );
+      }
+      container.innerHTML = buttons.join("");
+      container.querySelectorAll("[data-batch-filter]").forEach((button) => {
+        button.addEventListener("click", () => {
+          S.detailBatch = button.dataset.batchFilter;
+          renderDetailBatchFilter();
+          S.detailHistoryLoaded = false;
+          S.detailHistoryKey = null;
+          fetchDetailHistory(true);
+        });
+      });
+    }
+
+    async function startNewBatch() {
+      if (!S.detailNode) return;
+      const node = S.detailNode;
+      const { active } = nodeBatchInfo(node);
+      if (active && !window.confirm(`Stop "${active.name}" and start a new batch? Its history will be saved.`)) {
+        return;
+      }
+      const nameInput = document.getElementById("detail-batch-name");
+      const name = nameInput ? nameInput.value.trim() : "";
+      const payload = { node: node.id };
+      if (name) payload.name = name;
+      try {
+        await callHaService("vstat", "start_batch", payload);
+        if (nameInput) nameInput.value = "";
+        await fetchBatches();
+        const info = nodeBatchInfo(node);
+        S.detailBatch = info.activeId || "all";
+        S.detailHistoryLoaded = false;
+        S.detailHistoryKey = null;
+        await fetchDetailHistory(true);
+        updateDetail();
+        renderDetailBatchFilter();
+        showToast(active ? "New batch started; previous batch saved" : "New batch started");
+      } catch (_) {
+        showToast("Could not start batch");
+      }
+    }
+
+    async function stopCurrentBatch() {
+      if (!S.detailNode) return;
+      const node = S.detailNode;
+      const { active } = nodeBatchInfo(node);
+      if (!active) return;
+      if (!window.confirm(`Stop "${active.name}" and save its history?`)) return;
+      try {
+        await callHaService("vstat", "stop_batch", { node: node.id });
+        await fetchBatches();
+        S.detailBatch = active.id;
+        S.detailHistoryLoaded = false;
+        S.detailHistoryKey = null;
+        await fetchDetailHistory(true);
+        updateDetail();
+        renderDetailBatchFilter();
+        showToast("Batch stopped and saved");
+      } catch (_) {
+        showToast("Could not stop batch");
+      }
     }
 
     function renderDetailRangeButtons() {
@@ -1869,11 +2160,11 @@
         ogInput.value = storedOg === null ? "" : storedOg.toFixed(3);
       }
       updateDetailAbv();
-      updateDetailCalibrationValues();
+      updateDetailBatch();
     }
 
     function updateDetailCalibrationValues() {
-      if (S.view !== "detail" || !S.detailNode) return;
+      if ((S.view !== "detail" && S.view !== "calibration") || !S.detailNode) return;
       const node = S.detailNode;
       const offset = toNumber(S.states[`number.${node.id}_sg_offset`]);
       const scale = toNumber(S.states[`number.${node.id}_sg_scale`]);
@@ -1966,7 +2257,7 @@
         if (responses.some((res) => !res.ok)) throw new Error("service call failed");
         if (statusEl) statusEl.textContent = `Applied to ${node.label}: offset ${point.offset.toFixed(3)}, scale ${point.scale.toFixed(6)}, tilt ref ${point.tiltRef.toFixed(1)}\u00b0`;
         await fetchStates();
-        updateDetail();
+        updateCurrentView();
         showToast("Calibration applied");
       } catch (_) {
         if (statusEl) statusEl.textContent = "Could not apply calibration.";
@@ -2032,7 +2323,8 @@
         input.dataset.dirty = "0";
         input.value = value.toFixed(3);
         await fetchStates();
-        updateDetail();
+        await fetchBatches();
+        updateCurrentView();
         showToast("Starting gravity saved");
       } catch (err) {
         showToast("Could not save starting gravity");
@@ -2255,12 +2547,13 @@
     }
 
     function rowsToCsv(rows) {
-      const header = "timestamp,node,specific_gravity,tilt,wine_temperature,battery_pct,battery_voltage";
+      const header = "timestamp,node,batch,specific_gravity,tilt,wine_temperature,battery_pct,battery_voltage";
       const lines = [header];
       for (const row of rows) {
         lines.push([
           new Date(row.latest ?? row.ts).toISOString(),
           csvEscape(row.nodeLabel),
+          csvEscape(row.batchLabel),
           csvEscape(row.sg),
           csvEscape(row.tilt),
           csvEscape(row.temp),
@@ -2269,6 +2562,14 @@
         ].join(","));
       }
       return lines.join("\n");
+    }
+
+    function annotateRowsWithBatch(rows, node) {
+      for (const row of rows) {
+        const batch = batchForTimestamp(node, row.latest ?? row.ts);
+        row.batchLabel = batch ? batch.name : "";
+      }
+      return rows;
     }
 
     function downloadCsvFile(filename, content) {
@@ -2300,17 +2601,21 @@
       }
       try {
         const suffixes = ["specific_gravity", "tilt", "wine_temperature", "battery", "battery_voltage"];
-        const hist = await fetchHistoryRange(
+        const windowInfo = detailHistoryWindow(node);
+        const hist = await fetchHistoryWindow(
           suffixes.map((suffix) => `sensor.${node.id}_${suffix}`),
-          S.detailRangeHours
+          windowInfo.start,
+          windowInfo.end
         );
         const rows = buildReadingRows(hist, node).sort((a, b) => a.latest - b.latest);
         for (const row of rows) row.nodeLabel = node.name;
+        annotateRowsWithBatch(rows, node);
         if (!rows.length) {
           showToast("No readings in that time range");
           return;
         }
-        downloadCsvFile(csvFilename(node.id.replace(/_/g, "-"), S.detailRangeHours), rowsToCsv(rows));
+        const fileRange = windowInfo.batch ? windowInfo.batch.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") : S.detailRangeHours;
+        downloadCsvFile(csvFilename(node.id.replace(/_/g, "-"), windowInfo.batch ? S.detailRangeHours : S.detailRangeHours).replace(/-\d+h-/, `-${fileRange}-`), rowsToCsv(rows));
         showToast(`Exported ${rows.length} readings`);
       } catch (_) {
         showToast("CSV export failed");
@@ -2332,6 +2637,7 @@
         button.dataset.previous = previous;
       }
       try {
+        await fetchBatches();
         const suffixes = ["specific_gravity", "tilt", "wine_temperature", "battery", "battery_voltage"];
         const entities = [];
         for (const node of NODES) {
@@ -2340,10 +2646,10 @@
         const hist = await fetchHistoryRange(entities, S.exportRangeHours);
         const rows = [];
         for (const node of NODES) {
-          for (const row of buildReadingRows(hist, node)) {
-            row.nodeLabel = node.name;
-            rows.push(row);
-          }
+          const nodeRows = buildReadingRows(hist, node);
+          for (const row of nodeRows) row.nodeLabel = node.name;
+          annotateRowsWithBatch(nodeRows, node);
+          rows.push(...nodeRows);
         }
         rows.sort((a, b) => a.latest - b.latest);
         if (!rows.length) {
@@ -2371,7 +2677,7 @@
             <p>Everything needed to wire, provision, and calibrate the V-Stat hydrometers and gateway.</p>
           </div>
           <div class="hero-meta">
-            <button class="btn" type="button" id="back-to-cellar">Back to Batches</button>
+            <button class="btn" type="button" id="back-to-cellar">Back to Hydrometers</button>
           </div>
         </section>
 
@@ -2453,9 +2759,9 @@
           <h3>Procedure</h3>
           <ol>
             <li>Float the hydrometer in a reference solution of known SG (distilled water ≈ 1.000 or a confirmed dry wine sample).</li>
-            <li>Open the <strong>Batch 1</strong> or <strong>Batch 2</strong> details page and read the live Tilt.</li>
+            <li>Open the <strong>Hydrometer 1</strong> or <strong>Hydrometer 2</strong> details page and read the live Tilt.</li>
             <li>Repeat with a second reference solution of a different known SG (or a second settled tilt).</li>
-            <li>In the batch's Details page → <strong>Calibration</strong> card, enter the two SG/tilt points.</li>
+            <li>From the hydrometer's Details page, open the <strong>Calibration</strong> page, enter the two SG/tilt points.</li>
             <li>Press <strong>Apply Calibration</strong>. The new values are saved per batch and take effect immediately — no firmware reflash.</li>
           </ol>
 
@@ -2478,9 +2784,9 @@
               <div class="result-card"><div class="label">tilt_ref</div><div class="value" id="calc-out-tiltref">—</div></div>
               <div class="result-card"><div class="label">sg_scale</div><div class="value" id="calc-out-scale">—</div></div>
             </div>
-            <pre id="calc-yaml">Open a batch's Details page → Calibration to apply values directly.</pre>
+            <pre id="calc-yaml">Open a hydrometer's Details page → Calibration to apply values directly.</pre>
           </div>
-          <div class="callout">Each hydrometer has its own independent calibration stored in Home Assistant, so Batch 1 and Batch 2 can be recalibrated separately at any time without touching firmware.</div>
+          <div class="callout">Each hydrometer has its own independent calibration stored in Home Assistant, so Hydrometer 1 and Hydrometer 2 can be recalibrated separately at any time without touching firmware.</div>
         </section>
 
         <section class="card section fade-in">
@@ -2561,14 +2867,14 @@
         outScale.textContent = "\u2014";
         outYaml.textContent = t2 === t1 && Number.isFinite(t1)
           ? "Reference tilts must be different to compute a scale."
-          : "Open a batch's Details page → Calibration to apply values directly.";
+          : "Open a hydrometer's Details page → Calibration to apply values directly.";
         return;
       }
       const scale = (sg2 - sg1) / (t2 - t1);
       outOffset.textContent = sg1.toFixed(3);
       outTiltRef.textContent = t1.toFixed(1);
       outScale.textContent = scale.toFixed(6);
-      outYaml.textContent = `Preview: open Batch 1 or Batch 2 details → Calibration to apply these values directly.\nsg_offset ${sg1.toFixed(3)} · tilt_ref ${t1.toFixed(1)} · sg_scale ${scale.toFixed(6)}`;
+      outYaml.textContent = `Preview: open a hydrometer's Details page → Calibration to apply these values directly.\nsg_offset ${sg1.toFixed(3)} · tilt_ref ${t1.toFixed(1)} · sg_scale ${scale.toFixed(6)}`;
     }
 
     function updateConfigLive() {
@@ -2590,30 +2896,38 @@
     function updateCurrentView() {
       if (S.view === "cellar") updateCellar();
       else if (S.view === "detail") updateDetail();
+      else if (S.view === "calibration") updateCalibration();
       else updateConfigLive();
     }
 
     function setView(view, push = true, nodeId = null) {
-      if (view === "detail") {
+      const previousNodeId = S.detailNode ? S.detailNode.id : null;
+      if (view === "detail" || view === "calibration") {
         const node = NODES.find((n) => n.id === nodeId) ||
           (S.detailNode ? NODES.find((n) => n.id === S.detailNode.id) : null) ||
           NODES[0];
-        S.view = "detail";
+        S.view = view;
         S.detailNode = node;
+        if (node.id !== previousNodeId) {
+          S.detailBatch = "all";
+          S.detailHistoryLoaded = false;
+          S.detailHistoryKey = null;
+        }
       } else {
         S.view = view === "config" ? "config" : "cellar";
       }
-      document.getElementById("tab-cellar").classList.toggle("active", S.view === "cellar" || S.view === "detail");
+      document.getElementById("tab-cellar").classList.toggle("active", S.view === "cellar" || S.view === "detail" || S.view === "calibration");
       document.getElementById("tab-config").classList.toggle("active", S.view === "config");
       if (push) {
         const url = new URL(window.location.href);
         url.searchParams.set("view", S.view);
-        if (S.view === "detail" && S.detailNode) url.searchParams.set("node", S.detailNode.id);
+        if ((S.view === "detail" || S.view === "calibration") && S.detailNode) url.searchParams.set("node", S.detailNode.id);
         else url.searchParams.delete("node");
         window.history.replaceState({}, "", url.toString());
       }
       if (S.view === "cellar") renderCellar();
       else if (S.view === "detail") renderDetail(S.detailNode?.id);
+      else if (S.view === "calibration") renderCalibration(S.detailNode?.id);
       else renderConfig();
     }
 
@@ -2636,13 +2950,16 @@
 
     const params = new URLSearchParams(window.location.search);
     setView(params.get("view") || "cellar", false, params.get("node"));
+    fetchBatches();
     refresh();
     if (S.view !== "detail") refreshHistory();
     setInterval(refresh, POLL_MS);
     setInterval(refreshHistory, 60000);
+    setInterval(fetchBatches, 15000);
     setInterval(() => {
       if (S.view === "cellar") updateCellar();
       else if (S.view === "detail") updateDetail();
+      else if (S.view === "calibration") updateCalibration();
       else updateConfigLive();
     }, 1000);
   </script>
