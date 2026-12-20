@@ -37,7 +37,7 @@ constexpr uint8_t REG_CTRL6_C = 0x15;
 constexpr uint8_t REG_OUTX_L_XL = 0x28;
 
 constexpr uint8_t WIFI_CHANNEL = 6;
-constexpr uint64_t SLEEP_SECONDS = 600;
+constexpr uint64_t SLEEP_SECONDS = 10;
 constexpr uint32_t SEND_TIMEOUT_MS = 1000;
 
 const uint8_t GATEWAY_MAC[6] = {0x98, 0x88, 0xE0, 0x71, 0x14, 0xC8};
@@ -50,6 +50,8 @@ struct ImuReading {
 
 uint32_t xxtea_key[8];
 uint8_t lsm6ds_addr = LSM6DS3_ADDR_PRIMARY;
+uint8_t lsm6ds_who = 0;
+bool lsm6ds_found = false;
 volatile bool send_done = false;
 volatile esp_now_send_status_t send_status = ESP_NOW_SEND_FAIL;
 
@@ -114,6 +116,13 @@ ImuReading read_imu() {
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 100000);
   Wire.setTimeOut(50);
 
+  Serial.println("I2C scan:");
+  for (uint8_t addr = 0x08; addr < 0x78; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0)
+      Serial.printf("  found 0x%02X\n", addr);
+  }
+
   uint8_t who = 0;
   lsm6ds_addr = LSM6DS3_ADDR_PRIMARY;
   bool found = i2c_read(REG_WHO_AM_I, &who, 1) && who != 0x00 && who != 0xFF;
@@ -121,6 +130,9 @@ ImuReading read_imu() {
     lsm6ds_addr = LSM6DS3_ADDR_ALT;
     found = i2c_read(REG_WHO_AM_I, &who, 1) && who != 0x00 && who != 0xFF;
   }
+  lsm6ds_who = who;
+  lsm6ds_found = found;
+  Serial.printf("IMU addr=0x%02X who=0x%02X found=%d\n", lsm6ds_addr, who, found ? 1 : 0);
   if (!found)
     return reading;
 
@@ -310,6 +322,12 @@ void setup() {
   Serial.printf("sent=%s status=%d name=%s imu=%.4f,%.4f,%.4f temp=%.2f batt=%.2f/%.0f%%\n",
                 send_done ? "yes" : "no", static_cast<int>(send_status), NODE_NAME,
                 imu.x, imu.y, imu.z, wine_temp, batt_v, batt_pct);
+#ifdef VSTAT_DEBUG
+  Serial.printf("debug hold: IMU addr=0x%02X who=0x%02X found=%d\n",
+                lsm6ds_addr, lsm6ds_who, lsm6ds_found ? 1 : 0);
+  Serial.flush();
+  delay(8000);
+#endif
   go_to_sleep();
 }
 
