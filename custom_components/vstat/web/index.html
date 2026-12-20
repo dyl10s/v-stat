@@ -1025,11 +1025,11 @@
         <img src="/api/vstat/icon.png" alt="V-Stat" />
         <div>
           <div class="title">V-Stat</div>
-          <div class="subtitle">Cellar Telemetry</div>
+          <div class="subtitle">Fermentation Telemetry</div>
         </div>
       </div>
       <nav class="tabs" aria-label="V-Stat views">
-        <button type="button" data-view="cellar" id="tab-cellar">Cellar</button>
+        <button type="button" data-view="cellar" id="tab-cellar">Batches</button>
         <button type="button" data-view="config" id="tab-config">Setup &amp; Calibration</button>
       </nav>
       <div class="conn">
@@ -1050,8 +1050,8 @@
 
   <script>
     const NODES = [
-      { id: "v_stat_node_1", label: "Cellar 1", name: "V-Stat Node 1", accent: "#e8b96a" },
-      { id: "v_stat_node_2", label: "Cellar 2", name: "V-Stat Node 2", accent: "#e88aa2" }
+      { id: "v_stat_node_1", label: "Batch 1", name: "V-Stat Node 1", accent: "#e8b96a" },
+      { id: "v_stat_node_2", label: "Batch 2", name: "V-Stat Node 2", accent: "#e88aa2" }
     ];
 
     const GATEWAY_ENTITIES = [
@@ -1442,8 +1442,8 @@
       main.innerHTML = `
         <section class="hero fade-in">
           <div>
-            <h1>Cellar <span class="accent">Telemetry</span></h1>
-            <p>Live specific gravity, tilt, temperature, and battery health from your floating hydrometers. Data refreshes every few seconds from Home Assistant.</p>
+            <h1>Fermentation <span class="accent">Telemetry</span></h1>
+            <p>Live specific gravity, tilt, temperature, and battery health from your two floating hydrometers. Data refreshes every few seconds from Home Assistant.</p>
           </div>
           <div class="hero-meta">
             <span class="pill"><span class="dot live"></span><strong>ESP-NOW</strong> secure link</span>
@@ -1611,7 +1611,7 @@
       main.innerHTML = `
         <section class="hero fade-in">
           <div>
-            <button class="btn back-btn" type="button" id="detail-back" style="margin-bottom:12px">Back to Cellar</button>
+            <button class="btn back-btn" type="button" id="detail-back" style="margin-bottom:12px">Back to Batches</button>
             <h1>${escapeHtml(node.label)} <span class="accent">Details</span></h1>
             <p>${escapeHtml(node.name)} · every live item, full historical readings, and starting gravity for ABV.</p>
           </div>
@@ -2220,7 +2220,7 @@
             <p>Everything needed to wire, provision, and calibrate the V-Stat hydrometers and gateway.</p>
           </div>
           <div class="hero-meta">
-            <button class="btn" type="button" id="back-to-cellar">Back to Cellar</button>
+            <button class="btn" type="button" id="back-to-cellar">Back to Batches</button>
           </div>
         </section>
 
