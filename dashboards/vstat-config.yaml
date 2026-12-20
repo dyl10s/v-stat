@@ -1,0 +1,148 @@
+title: V-Stat Setup
+views:
+  - title: Setup & Calibration
+    path: vstat-config
+    icon: mdi:cog
+    type: masonry
+    cards:
+      - type: markdown
+        content: |
+          <img src="/api/brands/integration/vstat/icon.png" width="64" align="right" alt="V-Stat">
+
+          # V-Stat Setup & Calibration
+
+          [Back to the V-Stat Cellar dashboard](/vstat-cellar)
+
+          Everything needed to wire, provision, and calibrate the V-Stat hydrometers and gateway.
+
+      - type: markdown
+        content: |
+          ## 1. Install Home Assistant integration
+
+          1. HACS → Integrations → ⋮ → **Custom repositories**
+          2. Add `https://github.com/dyl10s/v-stat` as type **Integration**
+          3. Install **V-Stat**, restart Home Assistant
+          4. **Settings → Devices & Services → Add Integration → V-Stat**
+          5. The gateway is discovered over mDNS and configured automatically on the LAN.
+
+          If Home Assistant is on a different network, the gateway keeps using the last saved webhook/URL configuration and falls back across URL candidates.
+
+      - type: markdown
+        content: |
+          ## 2. Wi-Fi provisioning
+
+          The gateway is always-on and needs 2.4 GHz Wi-Fi.
+
+          1. If the gateway cannot join the configured Wi-Fi, connect a phone to its fallback AP:
+             - SSID: `V-Stat Gateway Fallback`
+             - Password: `vstat2121`
+          2. Open the captive portal page and enter the local 2.4 GHz Wi-Fi credentials.
+          3. Pin the 2.4 GHz network to **channel 6** (matching `espnow_channel: 6` on the nodes).
+
+          The gateway MAC is fixed to the hardware, so nodes keep working after moving to a new Wi-Fi network.
+
+      - type: markdown
+        content: |
+          ## 3. Add a new hydrometer node
+
+          1. Copy `vstat-node.yaml` to a new file (see `vstat-node-2.yaml`).
+          2. Give it a unique identity in the substitutions:
+             ```yaml
+             substitutions:
+               node_name: vstat-node-3
+               friendly_name: V-Stat Node 3
+               gateway_mac: "98:88:E0:71:14:C8"
+               espnow_channel: 6
+             ```
+          3. Flash over USB. The node is deep-sleep/ESP-NOW only — it will not appear in ESPHome dashboard or need Wi-Fi/OTA.
+          4. On its first wake the gateway discovers it automatically and HA creates a new **V-Stat Node** device.
+
+      - type: markdown
+        content: |
+          ## 4. Wire the sensors
+
+          | Signal | ESP32-S3 pin | Notes |
+          |---|---|---|
+          | LSM6DS3 SDA | GPIO8 | I²C address `0x6A` (tie SA0 to GND if exposed) |
+          | LSM6DS3 SCL | GPIO9 | Most breakouts include I²C pull-ups |
+          | DS18B20 DQ | GPIO5 | Waterproof 3-wire probe; **4.7 kΩ pull-up from DQ to 3V3 required** |
+          | Battery divider | GPIO1 | 2×100 kΩ from B+ to GND, 100 nF from GPIO1 to GND |
+          | Battery +/− | B+/B− | 18650 Li-ion; TP4054 charges from USB-C |
+          | USB-C 5V | 5V/GND | Charge and flash; unplug battery before USB flashing |
+
+          Avoid strapping pins GPIO3/GPIO45/GPIO46 and the on-board LED on GPIO48.
+
+          Detailed diagram: [docs/wiring.png](https://github.com/dyl10s/v-stat/blob/main/docs/wiring.png)
+
+          > The battery reading is floating until the divider is wired — it may show a negative percentage like `-374%`.
+
+      - type: markdown
+        content: |
+          ## 5. Calibrate tilt → Specific Gravity
+
+          The gateway converts the node's measured tilt angle into SG with a linear calibration:
+
+          ```text
+          SG = sg_offset + sg_scale × (tilt − tilt_ref)
+          ```
+
+          Current calibration lives in `vstat-gateway.yaml`:
+
+          ```yaml
+          substitutions:
+            sg_offset: 1.000
+            sg_scale: 0.0
+            tilt_ref: 0.0
+          ```
+
+          ### Calibration procedure
+
+          1. Float the hydrometer in a reference solution of known SG (for example, distilled water at ~1.000 or a confirmed dry wine sample).
+          2. Read the live **Tilt** value for that node from this dashboard's Live Readings card.
+          3. Repeat with a second reference solution of a different known SG (for example, a sugar-water mix measured with a trusted hydrometer).
+          4. Calculate:
+             - `tilt_ref` = tilt at the first reference point
+             - `sg_offset` = SG of the first reference point
+             - `sg_scale` = `(SG₂ − SG₁) / (tilt₂ − tilt₁)`
+          5. Update the substitutions in `vstat-gateway.yaml` and upload via OTA (or USB if needed):
+             ```bash
+             esphome upload vstat-gateway.yaml --device <gateway-ip>
+             ```
+          6. Confirm the **Specific Gravity** gauge matches your reference hydrometer.
+
+          > Calibration is currently shared by all nodes. If different hydrometers need independent calibration, per-node calibration can be added.
+
+      - type: markdown
+        content: |
+          ## 6. Verify everything
+
+          - **Gateway:** Home Assistant device `V-Stat Gateway` shows `Last Update` every 30s regardless of node data.
+          - **Node:** Each node gets a `Last Update` timestamp, battery, tilt, wine temperature, and specific gravity entity.
+          - **No node readings?** Confirm the node is powered, the gateway MAC matches, and the 2.4 GHz channel matches `espnow_channel`.
+          - **No tilt?** Check LSM6DS3 wiring/I²C address `0x6A`.
+          - **No wine temperature?** Check DS18B20 DQ on GPIO5 and the 4.7 kΩ pull-up.
+
+          ### Useful files
+
+          - [Gateway config](https://github.com/dyl10s/v-stat/blob/main/vstat-gateway.yaml)
+          - [Node 1 config](https://github.com/dyl10s/v-stat/blob/main/vstat-node.yaml)
+          - [Node 2 config](https://github.com/dyl10s/v-stat/blob/main/vstat-node-2.yaml)
+          - [Releases](https://github.com/dyl10s/v-stat/releases)
+
+      - type: entities
+        title: Live Readings — Calibration Helper
+        entities:
+          - entity: sensor.v_stat_node_1_tilt
+            name: Node 1 Tilt
+          - entity: sensor.v_stat_node_1_specific_gravity
+            name: Node 1 Specific Gravity
+          - entity: sensor.v_stat_node_2_tilt
+            name: Node 2 Tilt
+          - entity: sensor.v_stat_node_2_specific_gravity
+            name: Node 2 Specific Gravity
+          - entity: sensor.v_stat_node_1_last_update
+            name: Node 1 Last Update
+            format: relative
+          - entity: sensor.v_stat_node_2_last_update
+            name: Node 2 Last Update
+            format: relative

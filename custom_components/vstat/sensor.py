@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import re
 from datetime import datetime
 
@@ -124,7 +125,8 @@ class VStatSensor(SensorEntity):
             value: datetime | None = dt_util.parse_datetime(str(state))
         else:
             try:
-                value = float(state)
+                numeric = float(state)
+                value = numeric if math.isfinite(numeric) else None
             except (TypeError, ValueError):
                 value = None
         self._attr_native_value = value

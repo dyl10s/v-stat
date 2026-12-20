@@ -421,33 +421,39 @@ std::string VStatDynamic::build_node_payload_(const std::string &node_name, cons
   };
 
   float ax, ay, az;
+  std::string tilt_state = "nan";
+  std::string sg_state = "nan";
   if (get_value("accel_x", ax) && get_value("accel_y", ay) && get_value("accel_z", az)) {
     float tilt = atan2f(sqrtf(ax * ax + ay * ay), az) * 180.0f / 3.14159265358979323846f;
-    add_sensor("tilt", "Tilt", format_state_(tilt, 2),
-               {{"unit_of_measurement", "\u00b0"}, {"state_class", "measurement"}});
+    tilt_state = format_state_(tilt, 2);
     float sg = sg_offset_ + sg_scale_ * (tilt - tilt_ref_);
-    add_sensor("specific_gravity", "Specific Gravity", format_state_(sg, 4), {{"state_class", "measurement"}});
+    sg_state = format_state_(sg, 4);
   }
+  add_sensor("tilt", "Tilt", tilt_state, {{"unit_of_measurement", "\u00b0"}, {"state_class", "measurement"}});
+  add_sensor("specific_gravity", "Specific Gravity", sg_state, {{"state_class", "measurement"}});
 
   float temp;
-  if (get_value("wine_temp", temp) || get_value("beer_temp", temp)) {
-    add_sensor("wine_temperature", "Wine Temperature", format_state_(temp, 2),
-               {{"unit_of_measurement", "\u00b0C"},
-                {"device_class", "temperature"},
-                {"state_class", "measurement"}});
-  }
+  std::string temp_state = "nan";
+  if (get_value("wine_temp", temp) || get_value("beer_temp", temp))
+    temp_state = format_state_(temp, 2);
+  add_sensor("wine_temperature", "Wine Temperature", temp_state,
+             {{"unit_of_measurement", "\u00b0C"},
+              {"device_class", "temperature"},
+              {"state_class", "measurement"}});
 
   float batt_pct;
-  if (get_value("batt_pct", batt_pct)) {
-    add_sensor("battery", "Battery", format_state_(batt_pct, 0),
-               {{"unit_of_measurement", "%"}, {"device_class", "battery"}, {"state_class", "measurement"}});
-  }
+  std::string batt_pct_state = "nan";
+  if (get_value("batt_pct", batt_pct))
+    batt_pct_state = format_state_(batt_pct, 0);
+  add_sensor("battery", "Battery", batt_pct_state,
+             {{"unit_of_measurement", "%"}, {"device_class", "battery"}, {"state_class", "measurement"}});
 
   float batt_v;
-  if (get_value("batt_v", batt_v)) {
-    add_sensor("battery_voltage", "Battery Voltage", format_state_(batt_v, 2),
-               {{"unit_of_measurement", "V"}, {"device_class", "voltage"}, {"state_class", "measurement"}});
-  }
+  std::string batt_v_state = "nan";
+  if (get_value("batt_v", batt_v))
+    batt_v_state = format_state_(batt_v, 2);
+  add_sensor("battery_voltage", "Battery Voltage", batt_v_state,
+             {{"unit_of_measurement", "V"}, {"device_class", "voltage"}, {"state_class", "measurement"}});
 
   for (const auto &kv : values) {
     const std::string &id = kv.first;

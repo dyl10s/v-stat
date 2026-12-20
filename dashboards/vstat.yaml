@@ -1,0 +1,126 @@
+title: V-Stat
+views:
+  - title: Cellar
+    path: vstat
+    icon: mdi:glass-wine
+    type: masonry
+    cards:
+      - type: markdown
+        content: |
+          <img src="/api/brands/integration/vstat/icon.png" width="72" align="right" alt="V-Stat">
+
+          # V-Stat Cellar
+
+          Live fermentation telemetry for your hydrometers. Gravity, tilt, temperature, and battery health in one place.
+
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - type: vertical-stack
+            cards:
+              - type: markdown
+                content: |
+                  ## Cellar 1
+                  **V-Stat Node 1** · floating hydrometer
+              - type: gauge
+                entity: sensor.v_stat_node_1_specific_gravity
+                name: Specific Gravity
+                min: 0.985
+                max: 1.120
+                needle: true
+              - type: horizontal-stack
+                cards:
+                  - type: tile
+                    entity: sensor.v_stat_node_1_tilt
+                    name: Tilt
+                    icon: mdi:angle-acute
+                    vertical: true
+                  - type: tile
+                    entity: sensor.v_stat_node_1_wine_temperature
+                    name: Wine Temp
+                    icon: mdi:thermometer
+                    vertical: true
+              - type: history-graph
+                title: 72-hour Fermentation Trend
+                hours_to_show: 72
+                entities:
+                  - entity: sensor.v_stat_node_1_specific_gravity
+                    name: Gravity
+                  - entity: sensor.v_stat_node_1_wine_temperature
+                    name: Temperature
+                  - entity: sensor.v_stat_node_1_tilt
+                    name: Tilt
+              - type: entities
+                title: Cellar 1 Health
+                entities:
+                  - entity: sensor.v_stat_node_1_battery
+                    name: Battery
+                  - entity: sensor.v_stat_node_1_battery_voltage
+                    name: Battery Voltage
+                  - entity: sensor.v_stat_node_1_last_update
+                    name: Last Update
+                    format: relative
+          - type: vertical-stack
+            cards:
+              - type: markdown
+                content: |
+                  ## Cellar 2
+                  **V-Stat Node 2** · floating hydrometer
+              - type: gauge
+                entity: sensor.v_stat_node_2_specific_gravity
+                name: Specific Gravity
+                min: 0.985
+                max: 1.120
+                needle: true
+              - type: horizontal-stack
+                cards:
+                  - type: tile
+                    entity: sensor.v_stat_node_2_tilt
+                    name: Tilt
+                    icon: mdi:angle-acute
+                    vertical: true
+                  - type: tile
+                    entity: sensor.v_stat_node_2_wine_temperature
+                    name: Wine Temp
+                    icon: mdi:thermometer
+                    vertical: true
+              - type: history-graph
+                title: 72-hour Fermentation Trend
+                hours_to_show: 72
+                entities:
+                  - entity: sensor.v_stat_node_2_specific_gravity
+                    name: Gravity
+                  - entity: sensor.v_stat_node_2_wine_temperature
+                    name: Temperature
+                  - entity: sensor.v_stat_node_2_tilt
+                    name: Tilt
+              - type: entities
+                title: Cellar 2 Health
+                entities:
+                  - entity: sensor.v_stat_node_2_battery
+                    name: Battery
+                  - entity: sensor.v_stat_node_2_battery_voltage
+                    name: Battery Voltage
+                  - entity: sensor.v_stat_node_2_last_update
+                    name: Last Update
+                    format: relative
+
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - type: entities
+            title: Gateway
+            entities:
+              - entity: sensor.dads_house_v_stat_gateway_last_update
+                name: Gateway Last Update
+                format: relative
+              - entity: sensor.dads_house_v_stat_gateway_gateway_mac
+                name: Gateway MAC
+          - type: markdown
+            content: |
+              ## Need to set up or calibrate?
+              [Open the V-Stat Setup & Calibration dashboard](/vstat-config)
+
+              Source, models, and release notes: [github.com/dyl10s/v-stat](https://github.com/dyl10s/v-stat)
