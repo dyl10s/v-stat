@@ -27,13 +27,14 @@ constexpr uint8_t PIN_DALLAS = 5;
 constexpr uint8_t PIN_BATT_ADC = 1;
 constexpr uint8_t PIN_LED = 48;
 
-constexpr uint8_t LSM6DS3_ADDR = 0x6A;
+constexpr uint8_t LSM6DS3_ADDR_PRIMARY = 0x6A;
+constexpr uint8_t LSM6DS3_ADDR_ALT = 0x6B;
 constexpr uint8_t REG_WHO_AM_I = 0x0F;
 constexpr uint8_t REG_CTRL1_XL = 0x10;
 constexpr uint8_t REG_CTRL2_G = 0x11;
 constexpr uint8_t REG_CTRL3_C = 0x12;
 constexpr uint8_t REG_CTRL6_C = 0x15;
-constexpr uint8_t REG_OUTX_L_G = 0x22;
+constexpr uint8_t REG_OUTX_L_XL = 0x28;
 
 constexpr uint8_t WIFI_CHANNEL = 6;
 constexpr uint64_t SLEEP_SECONDS = 600;
@@ -48,22 +49,23 @@ struct ImuReading {
 };
 
 uint32_t xxtea_key[8];
+uint8_t lsm6ds_addr = LSM6DS3_ADDR_PRIMARY;
 volatile bool send_done = false;
 volatile esp_now_send_status_t send_status = ESP_NOW_SEND_FAIL;
 
 void i2c_write(uint8_t reg, uint8_t value) {
-  Wire.beginTransmission(LSM6DS3_ADDR);
+  Wire.beginTransmission(lsm6ds_addr);
   Wire.write(reg);
   Wire.write(value);
   Wire.endTransmission();
 }
 
 bool i2c_read(uint8_t reg, uint8_t *buffer, size_t length) {
-  Wire.beginTransmission(LSM6DS3_ADDR);
+  Wire.beginTransmission(lsm6ds_addr);
   Wire.write(reg);
   if (Wire.endTransmission(false) != 0)
     return false;
-  if (Wire.requestFrom(LSM6DS3_ADDR, length) != length)
+  if (Wire.requestFrom(lsm6ds_addr, length) != length)
     return false;
   for (size_t i = 0; i < length; i++)
     buffer[i] = Wire.read();
@@ -107,11 +109,19 @@ void xxtea_encrypt(uint32_t *v, size_t n, const uint32_t *k) {
 
 ImuReading read_imu() {
   ImuReading reading{};
-  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 400000);
+  pinMode(PIN_I2C_SDA, INPUT_PULLUP);
+  pinMode(PIN_I2C_SCL, INPUT_PULLUP);
+  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 100000);
   Wire.setTimeOut(50);
 
   uint8_t who = 0;
-  if (!i2c_read(REG_WHO_AM_I, &who, 1) || who == 0x00 || who == 0xFF)
+  lsm6ds_addr = LSM6DS3_ADDR_PRIMARY;
+  bool found = i2c_read(REG_WHO_AM_I, &who, 1) && who != 0x00 && who != 0xFF;
+  if (!found) {
+    lsm6ds_addr = LSM6DS3_ADDR_ALT;
+    found = i2c_read(REG_WHO_AM_I, &who, 1) && who != 0x00 && who != 0xFF;
+  }
+  if (!found)
     return reading;
 
   // Auto-increment + block data update.
@@ -125,7 +135,7 @@ ImuReading read_imu() {
   delay(60);
 
   uint8_t raw[6] = {};
-  if (!i2c_read(REG_OUTX_L_G, raw, sizeof(raw))) {
+  if (!i2c_read(REG_OUTX_L_XL, raw, sizeof(raw))) {
     i2c_write(REG_CTRL1_XL, 0x00);
     return reading;
   }
