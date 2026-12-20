@@ -1,41 +1,42 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <defs>
+
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2b0716"/>
-      <stop offset="1" stop-color="#6f1432"/>
+      <stop offset="0" stop-color="#2a0714"/>
+      <stop offset="0.55" stop-color="#54102a"/>
+      <stop offset="1" stop-color="#771634"/>
     </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="44%" r="60%">
-      <stop offset="0" stop-color="#ffb56b" stop-opacity="0.32"/>
-      <stop offset="1" stop-color="#ffb56b" stop-opacity="0"/>
+    <radialGradient id="glow" cx="50%" cy="42%" r="62%">
+      <stop offset="0" stop-color="#f3c47a" stop-opacity="0.20"/>
+      <stop offset="0.65" stop-color="#f3c47a" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#f3c47a" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="bottle" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#fff8e8"/>
-      <stop offset="0.55" stop-color="#efd9a6"/>
-      <stop offset="1" stop-color="#c89a4c"/>
-    </linearGradient>
     <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffe9a8"/>
-      <stop offset="1" stop-color="#c58732"/>
+      <stop offset="0" stop-color="#fbe7b0"/>
+      <stop offset="0.38" stop-color="#e3b866"/>
+      <stop offset="0.68" stop-color="#c18f3d"/>
+      <stop offset="1" stop-color="#e9c87d"/>
     </linearGradient>
-    <linearGradient id="wine" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#811634"/>
-      <stop offset="1" stop-color="#3d091b"/>
+    <linearGradient id="goldline" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c18f3d" stop-opacity="0"/>
+      <stop offset="0.2" stop-color="#c18f3d"/>
+      <stop offset="0.8" stop-color="#e3b866"/>
+      <stop offset="1" stop-color="#e3b866" stop-opacity="0"/>
     </linearGradient>
-    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#12020a" flood-opacity="0.55"/>
-    </filter>
+
   </defs>
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
-  <circle cx="256" cy="236" r="190" fill="url(#glow)"/>
-  <g filter="url(#shadow)">
-    <rect x="226" y="62" width="60" height="28" rx="9" fill="url(#gold)"/>
-    <path d="M232 86 L280 86 L280 180 C280 196 291 206 307 217 C331 234 348 262 348 300 L348 400 C348 427 330 446 304 446 L208 446 C182 446 164 427 164 400 L164 300 C164 262 181 234 205 217 C221 206 232 196 232 180 Z" fill="url(#bottle)" stroke="#8f6a28" stroke-width="3"/>
-    <path d="M192 292 C192 270 204 246 224 232 L224 414 C203 414 192 399 192 382 Z" fill="#ffffff" opacity="0.28"/>
-    <rect x="234" y="124" width="44" height="6" rx="3" fill="url(#gold)" opacity="0.85"/>
-    <rect x="202" y="282" width="108" height="120" rx="14" fill="url(#wine)" stroke="url(#gold)" stroke-width="3"/>
-    <rect x="210" y="290" width="92" height="104" rx="9" fill="none" stroke="#e2b45d" stroke-width="1.5" opacity="0.7"/>
-    <text x="256" y="369" text-anchor="middle" font-family="DejaVu Serif, Georgia, serif" font-size="98" font-weight="bold" font-style="italic" fill="url(#gold)">V</text>
-    <path d="M226 381 Q256 390 286 381" fill="none" stroke="url(#gold)" stroke-width="2.5" stroke-linecap="round"/>
-    <circle cx="256" cy="378" r="2.6" fill="#ffe7a3"/>
-  </g>
+
+    <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+    <circle cx="256" cy="236" r="196" fill="url(#glow)"/>
+    <circle cx="256" cy="256" r="170" fill="none" stroke="url(#gold)" stroke-width="3.5" opacity="0.95"/>
+    <circle cx="256" cy="256" r="159" fill="none" stroke="#e3b866" stroke-width="1" opacity="0.45"/>
+    <g>
+      <path d="M 256 100 C 259.5 126 266.5 141 294 150 C 266.5 159 259.5 174 256 204 C 252.5 174 245.5 159 218 150 C 245.5 141 252.5 126 256 100 Z" fill="url(#gold)"/>
+      <circle cx="256" cy="152" r="4.2" fill="#3a0918"/>
+      <circle cx="256" cy="152" r="2.1" fill="#fbe7b0"/>
+    </g>
+    <path d="M337.8262895507812 214.97601416015627V219.61601416015625Q332.67590087890625 221.8431943359375 326.66711645507814 228.75675610351564Q320.65833203125 235.67031787109377 315.6007490234375 249.63666406250002L268.5046357421875 379.46402832031254Q266.1846640625 379.2784311523438 263.58629663085935 379.18563256835944Q260.98792919921874 379.09283398437503 258.2967631835937 379.09283398437503Q255.7911943359375 379.09283398437503 253.19282690429685 379.18563256835944Q250.59445947265624 379.2784311523438 248.27448779296873 379.46402832031254L188.32573876953126 234.46401416015627Q185.0313359375 226.20480566406252 181.27292602539063 223.0264099121094Q177.51451611328125 219.84801416015625 174.17371044921873 219.61601416015625V214.97601416015627Q181.78326513671874 215.20801416015627 192.153611328125 215.44001416015627Q202.52395751953125 215.67201416015627 212.91749804687498 215.67201416015627Q224.1926640625 215.67201416015627 234.12223291015624 215.44001416015627Q244.05180175781248 215.20801416015627 250.037384765625 214.97601416015627V219.61601416015625Q242.70617626953123 219.84801416015625 238.55337768554688 221.28641699218753Q234.4005791015625 222.72481982421877 233.86698193359376 226.78481982421877Q233.333384765625 230.84481982421877 236.53498193359374 239.10401416015625L278.57339892578125 344.20015576171875L273.37662158203125 350.7425161132813L302.6087915039062 270.37734228515626Q309.33676318359375 251.53903857421875 309.66155468750003 240.565498046875Q309.98634619140626 229.59195751953126 304.8823461914062 224.71998583984376Q299.77834619140623 219.84801416015625 290.40554052734376 219.61601416015625V214.97601416015627Q298.80391503906253 215.20801416015627 305.67111645507816 215.44001416015627Q312.53831787109374 215.67201416015627 320.05509521484373 215.67201416015627Q324.97351220703126 215.67201416015627 329.6599008789062 215.44001416015627Q334.34628955078125 215.20801416015627 337.8262895507812 214.97601416015627Z" fill="url(#gold)"/>
+    <path d="M 196 396 C 212 390 225 390 237 396 C 246 401 252 402 256 402 C 260 402 266 401 275 396 C 287 390 300 390 316 396" fill="none" stroke="url(#gold)" stroke-width="3.2" stroke-linecap="round" opacity="0.90"/>
+    <path d="M 218 410 C 227 407 234 407 241 410 C 247 413 251 414 256 414 C 261 414 265 413 271 410 C 278 407 285 407 294 410" fill="none" stroke="#e3b866" stroke-width="1.6" stroke-linecap="round" opacity="0.55"/>
+
 </svg>
