@@ -61,6 +61,12 @@ ota:
   - platform: esphome
     password: !secret ota_password
 
+mdns:
+  services:
+    - service: "_vstat"
+      protocol: "_tcp"
+      port: 39711
+
 espnow:
   id: espnow_bus
   # Learn each node's MAC from its first packet instead of hard-coding it.

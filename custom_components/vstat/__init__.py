@@ -9,8 +9,10 @@ from datetime import timedelta
 from urllib.parse import urlparse
 
 from aiohttp import web
+from zeroconf import ServiceStateChange
+from zeroconf.asyncio import AsyncServiceBrowser
 
-from homeassistant.components import webhook
+from homeassistant.components import webhook, zeroconf as ha_zeroconf
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
@@ -33,7 +35,10 @@ PLATFORMS = ["sensor"]
 WEBHOOK_NAME = "V-Stat Gateway"
 UDP_CONFIG_PORT = 39711
 UDP_BROADCAST_INTERVAL = timedelta(seconds=10)
+VSTAT_MDNS_TYPE = "_vstat._tcp.local."
 RUNTIME_UNSUB_BROADCAST = "unsub_broadcast"
+RUNTIME_GATEWAY_HOSTS = "gateway_hosts"
+RUNTIME_ZC_BROWSER = "zc_browser"
 
 
 def _local_ip() -> str | None:
@@ -47,39 +52,54 @@ def _local_ip() -> str | None:
         probe.close()
 
 
-def _base_url(hass: HomeAssistant) -> str:
+def _candidate_urls(hass: HomeAssistant) -> list[str]:
+    urls: list[str] = []
     internal = getattr(hass.config, "internal_url", None)
+    external = getattr(hass.config, "external_url", None)
+    for candidate in (internal, external):
+        if candidate:
+            cleaned = candidate.rstrip("/")
+            if cleaned not in urls:
+                urls.append(cleaned)
+
     port = 8123
-    if internal:
-        parsed = urlparse(internal)
-        if parsed.port:
-            port = parsed.port
+    http_obj = getattr(hass, "http", None)
+    if http_obj is not None and getattr(http_obj, "server_port", None):
+        port = http_obj.server_port
     ip = _local_ip()
     if ip:
-        return f"http://{ip}:{port}"
-    if internal:
-        return internal.rstrip("/")
-    external = getattr(hass.config, "external_url", None)
-    if external:
-        return external.rstrip("/")
-    return f"http://homeassistant.local:{port}"
+        local = f"http://{ip}:{port}"
+        if local not in urls:
+            urls.append(local)
+    if not urls:
+        urls.append("http://homeassistant.local:8123")
+    return urls
 
 
 async def _async_broadcast_config(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    if entry.entry_id not in hass.data.get(DOMAIN, {}):
+    runtime = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    if runtime is None:
         return
     webhook_id = entry.data[CONF_WEBHOOK_ID]
-    message = f"VSTAT1 {_base_url(hass)} {webhook_id}".encode()
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        sock.setblocking(False)
-        loop = asyncio.get_running_loop()
-        await loop.sock_sendto(sock, message, ("255.255.255.255", UDP_CONFIG_PORT))
-    except OSError as err:
-        _LOGGER.debug("V-Stat UDP config broadcast failed: %s", err)
-    finally:
-        sock.close()
+    message = f"VSTAT1 {'|'.join(_candidate_urls(hass))} {webhook_id}".encode()
+
+    hosts = set(runtime.get(RUNTIME_GATEWAY_HOSTS, set()))
+    if not hosts:
+        return
+    loop = asyncio.get_running_loop()
+    sent = False
+    for host in hosts:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.setblocking(False)
+            await loop.sock_sendto(sock, message, (host, UDP_CONFIG_PORT))
+            sent = True
+        except OSError as err:
+            _LOGGER.debug("V-Stat UDP config send to %s failed: %s", host, err)
+        finally:
+            sock.close()
+    if not sent:
+        _LOGGER.debug("V-Stat UDP config was not delivered to any gateway")
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -89,6 +109,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         RUNTIME_ADD_ENTITIES: None,
         RUNTIME_GATEWAY_ENTITY: None,
         RUNTIME_WEBHOOK_ID: entry.data[CONF_WEBHOOK_ID],
+        RUNTIME_GATEWAY_HOSTS: set(),
         "entry": entry,
     }
     domain_data[entry.entry_id] = runtime
@@ -112,6 +133,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _async_handle_webhook,
     )
 
+    aiozc = await ha_zeroconf.async_get_async_instance(hass)
+
+    def _on_service(
+        _zc, service_type: str, name: str, state_change: ServiceStateChange
+    ) -> None:
+        if state_change in (ServiceStateChange.Added, ServiceStateChange.Updated):
+            hass.async_create_task(
+                _async_resolve_gateway(hass, entry, runtime, aiozc, service_type, name)
+            )
+
+    runtime[RUNTIME_ZC_BROWSER] = AsyncServiceBrowser(
+        aiozc.zeroconf, VSTAT_MDNS_TYPE, handlers=[_on_service]
+    )
+
     async def _periodic_broadcast(_now) -> None:
         await _async_broadcast_config(hass, entry)
 
@@ -124,6 +159,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
+async def _async_resolve_gateway(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    runtime: dict,
+    aiozc,
+    service_type: str,
+    name: str,
+) -> None:
+    info = await aiozc.async_get_service_info(service_type, name)
+    if info is None:
+        return
+    hosts = runtime.setdefault(RUNTIME_GATEWAY_HOSTS, set())
+    for address in info.parsed_addresses():
+        if address not in hosts:
+            hosts.add(address)
+            _LOGGER.debug("Discovered V-Stat gateway at %s", address)
+    if hosts:
+        await _async_broadcast_config(hass, entry)
+
+
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
@@ -132,6 +187,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             unsub = runtime.get(RUNTIME_UNSUB_BROADCAST)
             if unsub is not None:
                 unsub()
+            browser = runtime.get(RUNTIME_ZC_BROWSER)
+            if browser is not None:
+                browser.async_cancel()
         webhook.async_unregister(hass, entry.data[CONF_WEBHOOK_ID])
     return unload_ok
 

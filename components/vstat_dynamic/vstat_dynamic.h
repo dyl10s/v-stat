@@ -24,7 +24,7 @@ class VStatDynamic : public PollingComponent, public espnow::ESPNowReceivedPacke
   void set_espnow(espnow::ESPNowComponent *espnow) { this->espnow_ = espnow; }
   void set_http(http_request::HttpRequestComponent *http) { this->http_ = http; }
   void set_time(time::RealTimeClock *time) { this->time_ = time; }
-  void set_webhook_url(const std::string &url) { this->webhook_url_ = url; }
+  void set_webhook_url(const std::string &url) { this->webhook_urls_ = {url}; }
   void set_encryption_key_hex(const std::string &hex);
   void set_sg_calibration(float offset, float scale, float tilt_ref) {
     this->sg_offset_ = offset;
@@ -45,6 +45,11 @@ class VStatDynamic : public PollingComponent, public espnow::ESPNowReceivedPacke
     bool seen_logged{false};
   };
 
+  struct PostTask {
+    std::string body;
+    size_t attempts{0};
+  };
+
   std::string now_iso_() const;
   void queue_webhook_(const std::string &body);
   void queue_node_update_(const std::string &node_name, NodeState &state);
@@ -61,13 +66,14 @@ class VStatDynamic : public PollingComponent, public espnow::ESPNowReceivedPacke
   espnow::ESPNowComponent *espnow_{nullptr};
   http_request::HttpRequestComponent *http_{nullptr};
   time::RealTimeClock *time_{nullptr};
-  std::string webhook_url_;
+  std::vector<std::string> webhook_urls_;
+  size_t active_url_{0};
   std::array<uint32_t, 8> encryption_key_{};
   float sg_offset_{1.0f};
   float sg_scale_{0.0f};
   float tilt_ref_{0.0f};
   std::map<std::string, NodeState> nodes_;
-  std::deque<std::string> posts_;
+  std::deque<PostTask> posts_;
 };
 
 }  // namespace esphome::vstat_dynamic

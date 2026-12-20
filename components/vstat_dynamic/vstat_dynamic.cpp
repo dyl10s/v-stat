@@ -66,6 +66,30 @@ static void save_webhook_url(const std::string &url) {
 #endif
 }
 
+static std::vector<std::string> split_string(const std::string &input, char delim) {
+  std::vector<std::string> parts;
+  size_t start = 0;
+  while (start <= input.size()) {
+    auto pos = input.find(delim, start);
+    if (pos == std::string::npos)
+      pos = input.size();
+    if (pos > start)
+      parts.push_back(input.substr(start, pos - start));
+    start = pos + 1;
+  }
+  return parts;
+}
+
+static std::string join_string(const std::vector<std::string> &parts, char delim) {
+  std::string out;
+  for (size_t i = 0; i < parts.size(); i++) {
+    if (i != 0)
+      out.push_back(delim);
+    out += parts[i];
+  }
+  return out;
+}
+
 static int hex_nibble(char c) {
   if (c >= '0' && c <= '9')
     return c - '0';
@@ -194,8 +218,11 @@ void VStatDynamic::setup() {
   }
   std::string saved_url = load_saved_webhook_url();
   if (!saved_url.empty()) {
-    ESP_LOGI(TAG, "Using saved webhook configuration");
-    this->webhook_url_ = saved_url;
+    auto saved_urls = split_string(saved_url, '|');
+    if (!saved_urls.empty()) {
+      ESP_LOGI(TAG, "Using saved webhook configuration");
+      this->webhook_urls_ = std::move(saved_urls);
+    }
   }
   this->espnow_->register_receive_handler(this);
   ESP_LOGI(TAG, "Dynamic V-Stat receiver ready");
@@ -208,33 +235,42 @@ void VStatDynamic::handle_config_udp(const std::vector<uint8_t> &data) {
   if (msg.rfind("VSTAT1 ", 0) != 0)
     return;
   std::string rest = msg.substr(7);
-  auto sep = rest.find(' ');
+  auto sep = rest.rfind(' ');
   if (sep == std::string::npos)
     return;
-  std::string url = rest.substr(0, sep);
+  std::string urls_part = rest.substr(0, sep);
   std::string webhook_id = rest.substr(sep + 1);
-  while (!url.empty() && url.back() == '/')
-    url.pop_back();
-  if (url.empty() || webhook_id.empty())
-    return;
-  if (url.rfind("http://", 0) != 0 && url.rfind("https://", 0) != 0)
+  if (webhook_id.empty())
     return;
   for (char c : webhook_id) {
     bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
     if (!ok)
       return;
   }
-  std::string new_url = url + "/api/webhook/" + webhook_id;
-  if (new_url == this->webhook_url_)
+
+  std::vector<std::string> new_urls;
+  for (std::string base : split_string(urls_part, '|')) {
+    while (!base.empty() && base.back() == '/')
+      base.pop_back();
+    if (base.rfind("http://", 0) != 0 && base.rfind("https://", 0) != 0)
+      continue;
+    new_urls.push_back(base + "/api/webhook/" + webhook_id);
+  }
+  if (new_urls.empty())
     return;
-  this->webhook_url_ = new_url;
-  save_webhook_url(new_url);
-  ESP_LOGI(TAG, "Webhook configuration updated from Home Assistant (%s)", url.c_str());
+  if (new_urls == this->webhook_urls_)
+    return;
+  this->webhook_urls_ = std::move(new_urls);
+  this->active_url_ = 0;
+  save_webhook_url(join_string(this->webhook_urls_, '|'));
+  ESP_LOGI(TAG, "Webhook configuration updated from Home Assistant (%u URL candidates)",
+           (unsigned) this->webhook_urls_.size());
 }
 
 void VStatDynamic::dump_config() {
   ESP_LOGCONFIG(TAG, "V-Stat dynamic receiver:");
-  ESP_LOGCONFIG(TAG, "  Webhook URL: %s", this->webhook_url_.c_str());
+  for (const auto &url : this->webhook_urls_)
+    ESP_LOGCONFIG(TAG, "  Webhook URL: %s", url.c_str());
   ESP_LOGCONFIG(TAG, "  SG calibration: offset=%.4f scale=%.4f tilt_ref=%.2f", this->sg_offset_, this->sg_scale_,
                 this->tilt_ref_);
 }
@@ -451,29 +487,39 @@ void VStatDynamic::queue_webhook_(const std::string &body) {
     ESP_LOGW(TAG, "Post queue full; dropping webhook update");
     return;
   }
-  this->posts_.push_back(body);
+  this->posts_.push_back(PostTask{body, 0});
 }
 
 void VStatDynamic::send_next_post_() {
-  if (this->posts_.empty() || this->http_ == nullptr)
+  if (this->posts_.empty() || this->http_ == nullptr || this->webhook_urls_.empty())
     return;
-  std::string body = std::move(this->posts_.front());
+  PostTask task = std::move(this->posts_.front());
   this->posts_.pop_front();
 
   std::vector<http_request::Header> headers;
   headers.push_back(http_request::Header{"Content-Type", "application/json"});
 
-  auto container = this->http_->post(this->webhook_url_, body, headers);
-  if (container == nullptr) {
-    ESP_LOGW(TAG, "Webhook POST failed: %s", this->webhook_url_.c_str());
+  if (this->active_url_ >= this->webhook_urls_.size())
+    this->active_url_ = 0;
+  const std::string &url = this->webhook_urls_[this->active_url_];
+  auto container = this->http_->post(url, task.body, headers);
+  int status = 0;
+  bool ok = false;
+  if (container != nullptr) {
+    status = container->status_code;
+    container->end();
+    ok = status >= 200 && status < 300;
+  }
+  if (ok) {
+    ESP_LOGD(TAG, "Webhook POST -> %d", status);
     return;
   }
-  int status = container->status_code;
-  container->end();
-  if (status < 200 || status >= 300) {
-    ESP_LOGW(TAG, "Webhook POST returned HTTP %d", status);
-  } else {
-    ESP_LOGD(TAG, "Webhook POST -> %d", status);
+
+  ESP_LOGW(TAG, "Webhook POST failed (%s, HTTP %d)", url.c_str(), status);
+  task.attempts++;
+  if (task.attempts < this->webhook_urls_.size()) {
+    this->active_url_ = (this->active_url_ + 1) % this->webhook_urls_.size();
+    this->posts_.push_front(std::move(task));
   }
 }
 
