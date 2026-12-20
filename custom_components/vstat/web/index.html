@@ -2801,6 +2801,23 @@
       return `vstat-${prefix}-${label}-${stamp}.csv`;
     }
 
+    async function downloadArchiveCsv(filename, nodeId, start, end) {
+      const params = new URLSearchParams();
+      if (nodeId) params.set("node", nodeId);
+      if (start) params.set("start", start.toISOString());
+      if (end) params.set("end", end.toISOString());
+      const res = await fetch(`/api/vstat/readings.csv?${params.toString()}`, {
+        headers: authHeaders(),
+        cache: "no-store"
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      const lines = text.trim().split("\n");
+      if (lines.length <= 1) return false;
+      downloadCsvFile(filename, text);
+      return true;
+    }
+
     async function exportDetailCsv() {
       if (!S.detailNode) return;
       const node = S.detailNode;
@@ -2810,23 +2827,15 @@
         button.textContent = "Preparing CSV...";
       }
       try {
-        const suffixes = ["specific_gravity", "tilt", "wine_temperature", "battery", "battery_voltage"];
         const windowInfo = detailHistoryWindow(node);
-        const hist = await fetchHistoryWindow(
-          suffixes.map((suffix) => `sensor.${node.id}_${suffix}`),
-          windowInfo.start,
-          windowInfo.end
-        );
-        const rows = buildReadingRows(hist, node).sort((a, b) => a.latest - b.latest);
-        for (const row of rows) row.nodeLabel = node.name;
-        annotateRowsWithBatch(rows, node);
-        if (!rows.length) {
-          showToast("No readings in that time range");
-          return;
-        }
-        const fileRange = windowInfo.batch ? windowInfo.batch.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") : S.detailRangeHours;
-        downloadCsvFile(csvFilename(node.id.replace(/_/g, "-"), windowInfo.batch ? S.detailRangeHours : S.detailRangeHours).replace(/-\d+h-/, `-${fileRange}-`), rowsToCsv(rows));
-        showToast(`Exported ${rows.length} readings`);
+        const active = DETAIL_RANGES.find((r) => r.hours === S.detailRangeHours);
+        const rangeLabel = windowInfo.batch
+          ? windowInfo.batch.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")
+          : (active ? active.label : `${S.detailRangeHours}H`).toLowerCase();
+        const stamp = new Date().toISOString().slice(0, 10);
+        const filename = `vstat-${node.id.replace(/_/g, "-")}-${rangeLabel}-${stamp}.csv`;
+        const ok = await downloadArchiveCsv(filename, node.id, windowInfo.start, windowInfo.end);
+        showToast(ok ? "CSV downloaded from the permanent archive" : "No readings in that range");
       } catch (_) {
         showToast("CSV export failed");
       } finally {
@@ -2842,32 +2851,14 @@
       const button = document.getElementById("export-all-csv");
       if (button) {
         button.disabled = true;
-        const previous = button.textContent;
+        button.dataset.previous = button.textContent;
         button.textContent = "Preparing CSV...";
-        button.dataset.previous = previous;
       }
       try {
-        await fetchBatches();
-        const suffixes = ["specific_gravity", "tilt", "wine_temperature", "battery", "battery_voltage"];
-        const entities = [];
-        for (const node of NODES) {
-          for (const suffix of suffixes) entities.push(`sensor.${node.id}_${suffix}`);
-        }
-        const hist = await fetchHistoryRange(entities, S.exportRangeHours);
-        const rows = [];
-        for (const node of NODES) {
-          const nodeRows = buildReadingRows(hist, node);
-          for (const row of nodeRows) row.nodeLabel = node.name;
-          annotateRowsWithBatch(nodeRows, node);
-          rows.push(...nodeRows);
-        }
-        rows.sort((a, b) => a.latest - b.latest);
-        if (!rows.length) {
-          showToast("No readings in that time range");
-          return;
-        }
-        downloadCsvFile(csvFilename("all-nodes", S.exportRangeHours), rowsToCsv(rows));
-        showToast(`Exported ${rows.length} readings`);
+        const end = new Date();
+        const start = new Date(end.getTime() - S.exportRangeHours * 3600 * 1000);
+        const ok = await downloadArchiveCsv(csvFilename("all-nodes", S.exportRangeHours), null, start, end);
+        showToast(ok ? "CSV downloaded from the permanent archive" : "No readings in that range");
       } catch (_) {
         showToast("CSV export failed");
       } finally {

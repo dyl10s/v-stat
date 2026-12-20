@@ -6,7 +6,7 @@ import asyncio
 import logging
 import math
 import socket
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -34,6 +34,7 @@ from .const import (
     RUNTIME_WEBHOOK_ID,
 )
 from .number import VStatNumber
+from .readings import ReadingStore, iso_to_ms
 from .sensor import VStatGatewayHeartbeatSensor, VStatSensor, friendly_node_name, slugify
 
 _LOGGER = logging.getLogger(__name__)
@@ -84,6 +85,52 @@ class VStatBatchesView(http.HomeAssistantView):
     async def get(self, request: web.Request) -> web.Response:
         manager = self._hass.data.get(DOMAIN, {}).get("_batch_manager")
         return web.json_response(manager.snapshot() if manager else {"nodes": {}})
+
+
+class VStatReadingsCsvView(http.HomeAssistantView):
+    url = "/api/vstat/readings.csv"
+    name = "api:vstat:readings"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._hass = hass
+
+    async def get(self, request: web.Request) -> web.Response:
+        domain_data = self._hass.data.get(DOMAIN, {})
+        store: ReadingStore | None = domain_data.get("_reading_store")
+        manager = domain_data.get("_batch_manager")
+        if store is None:
+            return web.Response(status=503, text="reading store unavailable")
+
+        node = request.query.get("node") or None
+        start_ms = iso_to_ms(request.query.get("start"))
+        end_ms = iso_to_ms(request.query.get("end"))
+
+        windows: dict[str, list[tuple[int, int, str]]] = {}
+        if manager is not None:
+            for node_key in manager.data.get("nodes", {}):
+                items = []
+                for batch in manager.list_batches(node_key):
+                    start = iso_to_ms(batch.get("started_at"))
+                    end = iso_to_ms(batch.get("ended_at")) or int(datetime.now(timezone.utc).timestamp() * 1000)
+                    if start is not None:
+                        items.append((start, end, batch.get("name") or ""))
+                windows[node_key] = items
+
+        def batch_lookup(node_key: str, ts_ms: int) -> str:
+            for start, end, name in windows.get(node_key, []):
+                if start <= ts_ms <= end:
+                    return name
+            return ""
+
+        csv_text = await self._hass.async_add_executor_job(
+            store.export_csv, node, start_ms, end_ms, batch_lookup
+        )
+        return web.Response(
+            text=csv_text,
+            content_type="text/csv",
+            headers={"Content-Disposition": "inline; filename=vstat-export.csv"},
+        )
 
 
 def _get_number_entity(hass: HomeAssistant, node: str, key: str):
@@ -274,10 +321,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if "_services_registered" not in domain_data:
         _register_batch_services(hass, manager)
         domain_data["_services_registered"] = True
+    if "_reading_store" not in domain_data:
+        store = ReadingStore(hass.config.path("vstat.sqlite3"))
+        await hass.async_add_executor_job(store.open)
+        domain_data["_reading_store"] = store
     if "_views" not in domain_data:
         hass.http.register_view(VStatWebView())
         hass.http.register_view(VStatIconView())
         hass.http.register_view(VStatBatchesView(hass))
+        hass.http.register_view(VStatReadingsCsvView(hass))
         domain_data["_views"] = True
 
     runtime = {
@@ -396,6 +448,16 @@ async def _async_handle_webhook(
         if entity is not None and timestamp:
             entity.set_timestamp(timestamp)
     elif payload_type == "node":
+        store = hass.data.get(DOMAIN, {}).get("_reading_store")
+        if store is not None:
+            try:
+                await hass.async_add_executor_job(
+                    store.insert_payload,
+                    payload,
+                    datetime.now(timezone.utc).isoformat(),
+                )
+            except Exception:  # noqa: BLE001
+                _LOGGER.exception("Failed to archive V-Stat reading")
         _handle_node_update(hass, runtime, payload)
 
     return web.Response(text="ok")
