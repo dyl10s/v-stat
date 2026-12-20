@@ -1028,6 +1028,29 @@
     .metric-modal-body pre { white-space: pre-wrap; }
     .advanced-metric .value { font-size: 19px; }
 
+    .form-field {
+      display: grid;
+      gap: 6px;
+      margin: 13px 0;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .form-field input {
+      padding: 11px 13px;
+      border-radius: 11px;
+      border: 1px solid var(--line-strong);
+      background: rgba(0, 0, 0, 0.35);
+      color: var(--ink);
+      font-size: 14px;
+      letter-spacing: 0;
+      text-transform: none;
+      outline: none;
+    }
+    .form-field input:focus { border-color: var(--gold); }
+    .btn.tiny { padding: 5px 8px; font-size: 10px; }
+
     .toast {
       position: fixed;
       left: 50%;
@@ -1155,6 +1178,24 @@
     <main id="main"></main>
   </div>
   <div class="toast" id="toast"></div>
+  <div class="metric-modal" id="batch-edit-modal" aria-hidden="true">
+    <div class="metric-modal-card" role="dialog" aria-modal="true" aria-labelledby="batch-edit-title">
+      <div class="metric-modal-head">
+        <div class="metric-modal-icon">B</div>
+        <h2 id="batch-edit-title">Edit Batch</h2>
+        <button class="metric-modal-close" type="button" id="batch-edit-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="metric-modal-body">
+        <label class="form-field">Batch name <input id="batch-edit-name" type="text" /></label>
+        <label class="form-field">Started <input id="batch-edit-start" type="datetime-local" /></label>
+        <div class="btn-row">
+          <button class="btn primary" type="button" id="batch-edit-save">Save Batch</button>
+        </div>
+        <p class="subtle" id="batch-edit-status" style="margin-top:10px"></p>
+      </div>
+    </div>
+  </div>
+
   <div class="metric-modal" id="metric-modal" aria-hidden="true">
     <div class="metric-modal-card" role="dialog" aria-modal="true" aria-labelledby="metric-modal-title">
       <div class="metric-modal-head">
@@ -1231,6 +1272,8 @@
       exportRangeHours: 24,
       batches: {},
       detailBatch: "all",
+      batchEditNode: null,
+      batchEditId: null,
       token: null
     };
 
@@ -2122,7 +2165,7 @@
           </div>
           <div class="data-table-wrap">
             <table id="detail-table">
-              <thead><tr><th>Time</th><th>SG</th><th>Tilt</th><th>Temp \u00b0F</th><th>Battery</th><th>Voltage</th></tr></thead>
+              <thead><tr><th>Time</th><th>SG</th><th>Tilt</th><th>Temp \u00b0F</th><th>Battery</th><th>Voltage</th><th></th></tr></thead>
               <tbody id="detail-table-body"></tbody>
             </table>
           </div>
@@ -2353,6 +2396,7 @@
             </div>
             <div class="batch-item-actions">
               <button class="btn" type="button" data-view-batch="${escapeHtml(batch.id)}">View readings</button>
+              <button class="btn" type="button" data-edit-batch="${escapeHtml(batch.id)}">Edit</button>
               ${isActive ? "" : `<button class="btn primary" type="button" data-resume-batch="${escapeHtml(batch.id)}">Resume Batch</button>`}
               <button class="btn" type="button" data-delete-batch="${escapeHtml(batch.id)}">Delete</button>
             </div>
@@ -2373,6 +2417,81 @@
       container.querySelectorAll("[data-delete-batch]").forEach((button) => {
         button.addEventListener("click", () => deleteBatch(node, button.dataset.deleteBatch));
       });
+      container.querySelectorAll("[data-edit-batch]").forEach((button) => {
+        const batch = batches.find((item) => item.id === button.dataset.editBatch);
+        if (batch) button.addEventListener("click", () => openBatchEdit(node, batch));
+      });
+    }
+
+    function toDatetimeLocal(iso) {
+      const date = new Date(iso);
+      if (Number.isNaN(date.getTime())) return "";
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    }
+
+    function openBatchEdit(node, batch) {
+      S.batchEditNode = node;
+      S.batchEditId = batch.id;
+      const modal = document.getElementById("batch-edit-modal");
+      const name = document.getElementById("batch-edit-name");
+      const start = document.getElementById("batch-edit-start");
+      const status = document.getElementById("batch-edit-status");
+      if (name) name.value = batch.name || "";
+      if (start) start.value = toDatetimeLocal(batch.started_at);
+      if (status) status.textContent = "";
+      modal?.classList.add("show");
+      modal?.setAttribute("aria-hidden", "false");
+      name?.focus();
+    }
+
+    function hideBatchEdit() {
+      const modal = document.getElementById("batch-edit-modal");
+      if (!modal) return;
+      modal.classList.remove("show");
+      modal.setAttribute("aria-hidden", "true");
+    }
+
+    async function saveBatchEdit() {
+      const node = S.batchEditNode;
+      const batchId = S.batchEditId;
+      if (!node || !batchId) return;
+      const { batches } = nodeBatchInfo(node);
+      const batch = batches.find((item) => item.id === batchId);
+      const nameInput = document.getElementById("batch-edit-name");
+      const startInput = document.getElementById("batch-edit-start");
+      const status = document.getElementById("batch-edit-status");
+      if (!batch || !startInput || !startInput.value) {
+        if (status) status.textContent = "Choose a valid start date/time.";
+        return;
+      }
+      const startDate = new Date(startInput.value);
+      if (Number.isNaN(startDate.getTime())) {
+        if (status) status.textContent = "Choose a valid start date/time.";
+        return;
+      }
+      if (batch.ended_at && startDate.getTime() > Date.parse(batch.ended_at)) {
+        if (status) status.textContent = "Start time must be before the batch end time.";
+        return;
+      }
+      const payload = {
+        node: node.id,
+        batch_id: batchId,
+        started_at: startDate.toISOString()
+      };
+      const name = nameInput ? nameInput.value.trim() : "";
+      if (name) payload.name = name;
+      try {
+        await callHaService("vstat", "update_batch", payload);
+        await fetchBatches();
+        if (S.view === "batches") renderBatchesList(node);
+        hideBatchEdit();
+        showToast("Batch updated");
+        S.detailHistoryLoaded = false;
+        S.detailHistoryKey = null;
+      } catch (_) {
+        if (status) status.textContent = "Could not update batch.";
+      }
     }
 
     async function resumeBatch(node, batchId) {
@@ -2923,6 +3042,26 @@
       updateAdvancedMetrics();
     }
 
+    async function deleteHistoryRow(bucketMs) {
+      if (!S.detailNode || !Number.isFinite(bucketMs)) return;
+      const node = S.detailNode;
+      const label = new Date(bucketMs).toLocaleString();
+      if (!window.confirm(`Delete the reading at ${label}? This removes it from the V-Stat archive and CSV exports.`)) return;
+      try {
+        await callHaService("vstat", "delete_readings", {
+          node: node.sourceId || node.id,
+          start: new Date(bucketMs).toISOString(),
+          end: new Date(bucketMs + 59999).toISOString()
+        });
+        S.detailHistoryLoaded = false;
+        S.detailHistoryKey = null;
+        await fetchDetailHistory(true);
+        showToast("Reading deleted");
+      } catch (_) {
+        showToast("Could not delete reading");
+      }
+    }
+
     function renderDetailTable() {
       const body = document.getElementById("detail-table-body");
       const countEl = document.getElementById("detail-row-count");
@@ -2938,8 +3077,12 @@
           <td>${row.temp === undefined || !Number.isFinite(row.temp) ? "\u2014" : (row.temp * 9 / 5 + 32).toFixed(1)}</td>
           <td>${fmtCell(row.batt, 0)}</td>
           <td>${fmtCell(row.volt, 2)}</td>
+          <td><button class="btn tiny" type="button" data-delete-reading="${row.bucket}">Delete</button></td>
         </tr>`;
       }).join("");
+      body.querySelectorAll("[data-delete-reading]").forEach((button) => {
+        button.addEventListener("click", () => deleteHistoryRow(Number(button.dataset.deleteReading)));
+      });
       if (countEl) {
         countEl.textContent = rows.length
           ? (rows.length > 400 ? `Showing latest 400 of ${rows.length} readings (CSV includes all)` : `${rows.length} readings`)
@@ -3575,7 +3718,15 @@ pio run -d firmware/node -e vstat-node-2 -t upload --upload-port /dev/ttyACM0</p
         if (event.target === modal) hideMetricInfo();
       });
       document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") hideMetricInfo();
+        if (event.key === "Escape") {
+          hideMetricInfo();
+          hideBatchEdit();
+        }
+      });
+      document.getElementById("batch-edit-close")?.addEventListener("click", hideBatchEdit);
+      document.getElementById("batch-edit-save")?.addEventListener("click", saveBatchEdit);
+      document.getElementById("batch-edit-modal")?.addEventListener("click", (event) => {
+        if (event.target === document.getElementById("batch-edit-modal")) hideBatchEdit();
       });
       await resolveToken();
       const params = new URLSearchParams(window.location.search);

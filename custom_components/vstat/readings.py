@@ -157,6 +157,22 @@ class ReadingStore:
                         ),
                     )
 
+    def delete_readings(self, node: str, start_ms: int, end_ms: int) -> int:
+        with self._lock:
+            conn = self._conn
+            if conn is None:
+                return 0
+            with conn:
+                cursor = conn.execute(
+                    "DELETE FROM readings WHERE node = ? AND ts_ms >= ? AND ts_ms <= ?",
+                    (node, start_ms, end_ms),
+                )
+                deleted = cursor.rowcount
+                conn.execute(
+                    "DELETE FROM packets WHERE id NOT IN (SELECT DISTINCT packet_id FROM readings)"
+                )
+            return deleted
+
     def snapshot_bytes(self) -> bytes:
         with self._lock:
             conn = self._conn

@@ -15,6 +15,19 @@ STORAGE_KEY = "vstat.batches"
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
+def _normalize_iso(value) -> str | None:
+    try:
+        text = str(value).strip()
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        parsed = datetime.fromisoformat(text)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc).isoformat()
+    except (TypeError, ValueError):
+        return None
+
+
 
 class BatchManager:
     """Store batches (fermentation runs) per hydrometer node."""
@@ -98,6 +111,31 @@ class BatchManager:
             active["ended_at"] = _now_iso()
         target["ended_at"] = None
         nd["active_id"] = batch_id
+        await self.async_save()
+        return target
+
+    async def async_update_batch(self, node: str, batch_id: str, changes: dict) -> dict | None:
+        nd = self._node(node)
+        target = next((batch for batch in nd["batches"] if batch.get("id") == batch_id), None)
+        if target is None:
+            return None
+        for key in ("name", "started_at", "ended_at"):
+            if key not in changes:
+                continue
+            value = changes[key]
+            if key in ("started_at", "ended_at"):
+                if value in (None, ""):
+                    if key == "ended_at":
+                        target[key] = None
+                    continue
+                normalized = _normalize_iso(value)
+                if normalized is None:
+                    continue
+                target[key] = normalized
+            else:
+                text = str(value).strip()
+                if text:
+                    target[key] = text
         await self.async_save()
         return target
 

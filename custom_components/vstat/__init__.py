@@ -254,6 +254,26 @@ def _register_batch_services(hass: HomeAssistant, manager: BatchManager) -> None
     async def async_handle_delete_batch(call: ServiceCall) -> None:
         await manager.async_delete_batch(str(call.data["node"]), str(call.data["batch_id"]))
 
+    async def async_handle_update_batch(call: ServiceCall) -> None:
+        changes = {
+            key: call.data[key]
+            for key in ("name", "started_at", "ended_at")
+            if key in call.data
+        }
+        await manager.async_update_batch(
+            str(call.data["node"]), str(call.data["batch_id"]), changes
+        )
+
+    async def async_handle_delete_readings(call: ServiceCall) -> None:
+        store: ReadingStore | None = hass.data.get(DOMAIN, {}).get("_reading_store")
+        start_ms = iso_to_ms(call.data.get("start"))
+        end_ms = iso_to_ms(call.data.get("end"))
+        if store is None or start_ms is None or end_ms is None:
+            return
+        await hass.async_add_executor_job(
+            store.delete_readings, str(call.data["node"]), start_ms, end_ms
+        )
+
     hass.services.async_register(
         DOMAIN,
         "start_batch",
@@ -291,6 +311,32 @@ def _register_batch_services(hass: HomeAssistant, manager: BatchManager) -> None
             {
                 vol.Required("node"): str,
                 vol.Required("batch_id"): str,
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "update_batch",
+        async_handle_update_batch,
+        schema=vol.Schema(
+            {
+                vol.Required("node"): str,
+                vol.Required("batch_id"): str,
+                vol.Optional("name"): str,
+                vol.Optional("started_at"): str,
+                vol.Optional("ended_at"): str,
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "delete_readings",
+        async_handle_delete_readings,
+        schema=vol.Schema(
+            {
+                vol.Required("node"): str,
+                vol.Required("start"): str,
+                vol.Required("end"): str,
             }
         ),
     )
