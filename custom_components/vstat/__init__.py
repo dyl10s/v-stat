@@ -23,15 +23,18 @@ from .const import (
     CONF_WEBHOOK_ID,
     DOMAIN,
     RUNTIME_ADD_ENTITIES,
+    RUNTIME_ADD_NUMBERS,
     RUNTIME_ENTITIES,
     RUNTIME_GATEWAY_ENTITY,
+    RUNTIME_NUMBERS,
     RUNTIME_WEBHOOK_ID,
 )
+from .number import VStatStartingGravity
 from .sensor import VStatGatewayHeartbeatSensor, VStatSensor, friendly_node_name, slugify
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = ["sensor"]
+PLATFORMS = ["sensor", "number"]
 
 WEBHOOK_NAME = "V-Stat Gateway"
 UDP_CONFIG_PORT = 39711
@@ -179,6 +182,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime = {
         RUNTIME_ENTITIES: {},
         RUNTIME_ADD_ENTITIES: None,
+        RUNTIME_NUMBERS: {},
+        RUNTIME_ADD_NUMBERS: None,
         RUNTIME_GATEWAY_ENTITY: None,
         RUNTIME_WEBHOOK_ID: entry.data[CONF_WEBHOOK_ID],
         RUNTIME_GATEWAY_HOSTS: set(),
@@ -311,6 +316,13 @@ def _handle_node_update(hass: HomeAssistant, runtime: dict, payload: dict) -> No
     add_entities = runtime.get(RUNTIME_ADD_ENTITIES)
     if add_entities is None:
         return
+
+    numbers: dict = runtime.get(RUNTIME_NUMBERS, {})
+    add_numbers = runtime.get(RUNTIME_ADD_NUMBERS)
+    if add_numbers is not None and node_slug not in numbers:
+        number_entity = VStatStartingGravity(node_slug, node_name)
+        numbers[node_slug] = number_entity
+        add_numbers([number_entity])
 
     new_entities = []
     for sensor_id, meta in sensors.items():

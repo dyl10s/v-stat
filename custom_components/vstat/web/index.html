@@ -756,6 +756,231 @@
 
     .subtle { color: var(--muted); font-size: 12px; }
 
+    .card-actions {
+      display: flex;
+      justify-content: flex-end;
+      padding-top: 12px;
+      margin-top: 2px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .detail-live-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-top: 14px;
+    }
+
+    .detail-gauge {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      flex-wrap: wrap;
+    }
+
+    .detail-gauge .gauge-wrap { width: 170px; height: 170px; flex: 0 0 auto; }
+    .detail-gauge .gauge-value { font-size: 31px; }
+
+    .detail-gauge-copy { flex: 1; min-width: 180px; }
+    .detail-gauge-copy h3 { margin: 0 0 6px; color: var(--ink); text-transform: none; letter-spacing: 0; font-size: 20px; font-family: Georgia, serif; }
+    .detail-gauge-copy p { margin: 0; color: var(--muted); font-size: 13px; }
+
+    .back-btn { margin-bottom: 14px; }
+
+    .og-input-row {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+      flex-wrap: wrap;
+      margin: 14px 0;
+    }
+
+    .og-input-row input {
+      flex: 1;
+      min-width: 130px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--line-strong);
+      background: rgba(0, 0, 0, 0.35);
+      color: var(--ink);
+      font-size: 20px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      outline: none;
+    }
+
+    .og-input-row input:focus { border-color: var(--gold); }
+
+    .og-result {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .og-big {
+      grid-column: 1 / -1;
+      padding: 15px 16px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, rgba(232, 185, 106, 0.16), rgba(142, 29, 63, 0.18));
+      border: 1px solid var(--line);
+    }
+
+    .og-big .label { font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); }
+    .og-big .value { margin-top: 4px; font-family: Georgia, serif; font-size: 36px; font-weight: 700; color: var(--gold-bright); line-height: 1; }
+    .og-big .sub { margin-top: 5px; font-size: 12px; color: var(--muted); }
+
+    .history-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .history-head .step { margin-bottom: 0; }
+
+    .range-buttons, .metric-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .metric-tabs { margin: 12px 0; }
+
+    .chip-btn {
+      border: 1px solid var(--line);
+      background: rgba(0, 0, 0, 0.2);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 7px 12px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      transition: all 0.16s ease;
+    }
+
+    .chip-btn:hover { color: var(--ink); border-color: var(--line-strong); }
+    .chip-btn.active { background: rgba(232, 185, 106, 0.16); color: var(--gold-bright); border-color: var(--gold); }
+
+    .chart-summary {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      color: var(--muted);
+      font-size: 12px;
+      margin: 8px 0;
+    }
+
+    .chart-summary strong { color: var(--ink); }
+
+    .detail-chart-wrap {
+      position: relative;
+      border-radius: 15px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(0, 0, 0, 0.22);
+      padding: 14px 12px 8px;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    .detail-chart {
+      display: block;
+      width: 100%;
+      height: 280px;
+      overflow: visible;
+    }
+
+    .detail-chart-area { fill: var(--gold); opacity: 0.11; }
+    .detail-chart-line { fill: none; stroke: var(--gold-bright); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+    .detail-chart-grid { stroke: rgba(255, 255, 255, 0.08); stroke-width: 1; vector-effect: non-scaling-stroke; }
+    .detail-chart-dot { fill: var(--gold-bright); stroke: #2a0a15; stroke-width: 2; }
+    .detail-chart-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 10px; padding: 4px 2px 0; }
+
+    .chart-empty-msg {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 13px;
+      pointer-events: none;
+    }
+
+    .chart-empty-msg.show { display: flex; }
+
+    .chart-tooltip {
+      position: absolute;
+      z-index: 4;
+      pointer-events: none;
+      display: none;
+      transform: translate(-50%, -115%);
+      padding: 7px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--line-strong);
+      background: rgba(18, 4, 10, 0.96);
+      color: var(--ink);
+      font-size: 11px;
+      line-height: 1.4;
+      white-space: nowrap;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    .chart-tooltip.show { display: block; }
+    .chart-tooltip strong { color: var(--gold-bright); }
+
+    .table-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin: 18px 0 8px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .table-head .btn { margin-left: auto; }
+
+    .data-table-wrap {
+      max-height: 430px;
+      overflow: auto;
+      border-radius: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(0, 0, 0, 0.18);
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .data-table-wrap table { min-width: 640px; }
+    .data-table-wrap th { position: sticky; top: 0; background: #1c0711; z-index: 1; }
+    .data-table-wrap td, .data-table-wrap th { padding: 9px 11px; font-variant-numeric: tabular-nums; }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 26px;
+      transform: translate(-50%, 16px);
+      padding: 11px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--line-strong);
+      background: rgba(24, 6, 14, 0.96);
+      color: var(--ink);
+      font-size: 13px;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.24s ease;
+      z-index: 80;
+    }
+
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
     .fade-in { animation: fadeIn 0.45s ease both; }
 
     @keyframes fadeIn {
@@ -764,17 +989,32 @@
     }
 
     @media (max-width: 980px) {
-      .cards-grid, .grid-2, .live-grid { grid-template-columns: 1fr; }
+      .cards-grid, .grid-2, .live-grid, .detail-grid { grid-template-columns: 1fr; }
+      .detail-live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .calc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .result-grid { grid-template-columns: 1fr; }
       .tabs { order: 3; margin-left: 0; width: 100%; justify-content: center; }
+      .conn { order: 2; }
     }
 
     @media (max-width: 560px) {
+      .app { padding: 14px 12px 36px; }
       .gauge-row { grid-template-columns: 1fr; }
       .charts { grid-template-columns: 1fr; }
       .calc-grid { grid-template-columns: 1fr; }
+      .detail-live-grid { grid-template-columns: 1fr; }
+      .og-result { grid-template-columns: 1fr; }
       .brand .title { font-size: 24px; }
+      .detail-chart { height: 210px; }
+      .topbar { gap: 12px; padding-top: 4px; }
+      .tabs button { padding: 9px 12px; flex: 1; }
+      .hero h1 { font-size: 32px; }
+      .section { padding: 18px 15px; }
+      .node-card { padding: 17px; }
+      .gauge-wrap { width: 165px; height: 165px; }
+      .gauge-value { font-size: 31px; }
+      .card-head { flex-wrap: wrap; }
+      .data-table-wrap { max-height: 340px; }
     }
   </style>
 </head>
@@ -799,6 +1039,7 @@
     </header>
     <main id="main"></main>
   </div>
+  <div class="toast" id="toast"></div>
 
   <div class="overlay" id="auth-overlay">
     <div class="overlay-card">
@@ -823,13 +1064,37 @@
     const SG_MAX = 1.120;
     const POLL_MS = 5000;
     const HISTORY_HOURS = 24;
+    const DETAIL_RANGES = [
+      { hours: 24, label: "24H" },
+      { hours: 168, label: "7D" },
+      { hours: 720, label: "30D" },
+      { hours: 2160, label: "90D" },
+      { hours: 8760, label: "1Y" }
+    ];
+    const DETAIL_METRICS = [
+      { id: "specific_gravity", label: "Specific Gravity", decimals: 4, unit: "", subKey: "sg" },
+      { id: "tilt", label: "Tilt", decimals: 2, unit: "\u00b0", subKey: "tilt" },
+      { id: "wine_temperature", label: "Wine Temperature", decimals: 1, unit: "\u00b0C", subKey: "temp" },
+      { id: "battery", label: "Battery", decimals: 0, unit: "%", subKey: "batt" },
+      { id: "battery_voltage", label: "Battery Voltage", decimals: 2, unit: "V", subKey: "volt" }
+    ];
 
     const S = {
       view: "cellar",
       states: {},
       history: {},
       historyLoaded: false,
-      lastRefresh: null
+      lastRefresh: null,
+      detailNode: null,
+      detailRangeHours: 24,
+      detailMetric: "specific_gravity",
+      detailHistory: {},
+      detailHistoryLoaded: false,
+      detailHistoryKey: null,
+      detailLoading: false,
+      detailRows: [],
+      detailChart: null,
+      exportRangeHours: 24
     };
 
     function allEntities() {
@@ -838,8 +1103,18 @@
         for (const suffix of ["specific_gravity", "tilt", "wine_temperature", "battery", "battery_voltage", "last_update"]) {
           list.push(`sensor.${n.id}_${suffix}`);
         }
+        list.push(`number.${n.id}_starting_gravity`);
       }
       return list;
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      if (!toast) return;
+      toast.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => toast.classList.remove("show"), 2600);
     }
 
     function getToken() {
@@ -942,37 +1217,73 @@
       document.getElementById("conn-text").textContent = any ? "Connected to HA" : "Waiting for entities";
     }
 
+    function parseHistoryData(data) {
+      const hist = {};
+      if (!Array.isArray(data)) return hist;
+      for (const series of data) {
+        if (!Array.isArray(series) || !series.length) continue;
+        let entityId = series[0].entity_id || null;
+        const points = [];
+        for (const item of series) {
+          if (item.entity_id) entityId = item.entity_id;
+          const value = Number(item.state);
+          if (!Number.isFinite(value)) continue;
+          const ts = new Date(item.last_changed || item.last_updated || item.t || 0).getTime();
+          if (entityId && Number.isFinite(ts)) points.push([ts, value]);
+        }
+        if (entityId && points.length) hist[entityId] = points;
+      }
+      return hist;
+    }
+
+    async function fetchHistoryRange(entities, hours) {
+      const end = new Date();
+      const start = new Date(end.getTime() - hours * 3600 * 1000);
+      const url = `/api/history/period/${encodeURIComponent(start.toISOString())}?filter_entity_id=${encodeURIComponent(entities.join(","))}&end_time=${encodeURIComponent(end.toISOString())}&minimal_response&no_attributes`;
+      const res = await fetch(url, { headers: authHeaders(), cache: "no-store" });
+      if (!res.ok) return {};
+      return parseHistoryData(await res.json());
+    }
+
     async function fetchHistory() {
       if (!getToken()) return;
       const entities = [];
       for (const n of NODES) {
         entities.push(`sensor.${n.id}_specific_gravity`, `sensor.${n.id}_tilt`, `sensor.${n.id}_wine_temperature`);
       }
-      const end = new Date();
-      const start = new Date(end.getTime() - HISTORY_HOURS * 3600 * 1000);
-      const url = `/api/history/period/${encodeURIComponent(start.toISOString())}?filter_entity_id=${encodeURIComponent(entities.join(","))}&end_time=${encodeURIComponent(end.toISOString())}&minimal_response&no_attributes`;
       try {
-        const res = await fetch(url, { headers: authHeaders(), cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
-        const hist = {};
-        if (Array.isArray(data)) {
-          for (const series of data) {
-            if (!Array.isArray(series) || !series.length) continue;
-            let entityId = series[0].entity_id || null;
-            const points = [];
-            for (const item of series) {
-              if (item.entity_id) entityId = item.entity_id;
-              const value = Number(item.state);
-              const ts = new Date(item.last_changed || item.last_updated || item.t || 0).getTime();
-              if (entityId && Number.isFinite(value) && Number.isFinite(ts)) points.push([ts, value]);
-            }
-            if (entityId && points.length) hist[entityId] = downsample(points, 260);
-          }
-        }
-        S.history = hist;
+        const hist = await fetchHistoryRange(entities, HISTORY_HOURS);
+        const downsampled = {};
+        for (const [key, points] of Object.entries(hist)) downsampled[key] = downsample(points, 260);
+        S.history = downsampled;
         S.historyLoaded = true;
       } catch (_) {}
+    }
+
+    async function fetchDetailHistory(force = false) {
+      const node = S.detailNode;
+      if (!node || !getToken()) return;
+      const key = `${node.id}:${S.detailRangeHours}`;
+      if (!force && S.detailHistoryKey === key && S.detailHistoryLoaded) return;
+      S.detailLoading = true;
+      if (S.view === "detail") updateDetailHistoryMeta();
+      const suffixes = ["specific_gravity", "tilt", "wine_temperature", "battery", "battery_voltage"];
+      const entities = suffixes.map((suffix) => `sensor.${node.id}_${suffix}`);
+      try {
+        const hist = await fetchHistoryRange(entities, S.detailRangeHours);
+        if (S.detailNode !== node || S.detailRangeHours !== key.split(":")[1] * 1) return;
+        S.detailHistory = hist;
+        S.detailHistoryKey = key;
+        S.detailHistoryLoaded = true;
+        S.detailLoading = false;
+        if (S.view === "detail" && S.detailNode === node) {
+          renderDetailHistory();
+          updateDetail();
+        }
+      } catch (_) {
+        S.detailLoading = false;
+        if (S.view === "detail") updateDetailHistoryMeta();
+      }
     }
 
     function downsample(points, maxPoints) {
@@ -1115,8 +1426,12 @@
             </div>
             <div class="meta-row">
               <span>Voltage <strong id="${node.id}-voltage">\u2014</strong></span>
+              <span>Est. ABV <strong id="${node.id}-abv">\u2014</strong></span>
               <span>Last update <strong id="${node.id}-last-update">waiting for data</strong></span>
             </div>
+          </div>
+          <div class="card-actions">
+            <button class="btn" type="button" data-detail-node="${node.id}">View details &amp; history</button>
           </div>
         </article>
       `;
@@ -1138,6 +1453,16 @@
         <section class="cards-grid">
           ${NODES.map(cellarCard).join("")}
         </section>
+        <section class="card section fade-in" style="margin-top:20px">
+          <div class="history-head">
+            <div class="step"><div class="step-num">CSV</div><h2>Export Data</h2></div>
+            <div class="range-buttons" id="export-ranges"></div>
+          </div>
+          <p>Download all readings for both hydrometers over the selected time range as a CSV for analysis elsewhere.</p>
+          <div class="btn-row">
+            <button class="btn primary" type="button" id="export-all-csv">Download CSV</button>
+          </div>
+        </section>
         <footer class="gateway-bar fade-in">
           <div class="gw-title"><span class="dot live" id="gw-dot"></span>V-Stat Gateway</div>
           <div class="gw-meta">
@@ -1147,7 +1472,32 @@
           </div>
         </footer>
       `;
+      main.querySelectorAll("[data-detail-node]").forEach((button) => {
+        button.addEventListener("click", () => setView("detail", true, button.dataset.detailNode));
+      });
+      renderExportRangeButtons();
+      const exportBtn = document.getElementById("export-all-csv");
+      if (exportBtn) exportBtn.addEventListener("click", exportAllCsv);
       updateCellar();
+    }
+
+    function renderExportRangeButtons() {
+      const container = document.getElementById("export-ranges");
+      if (!container) return;
+      container.innerHTML = DETAIL_RANGES.map((range) => (
+        `<button type="button" class="chip-btn ${range.hours === S.exportRangeHours ? "active" : ""}" data-export-range="${range.hours}">${range.label}</button>`
+      )).join("");
+      container.querySelectorAll("[data-export-range]").forEach((button) => {
+        button.addEventListener("click", () => {
+          S.exportRangeHours = Number(button.dataset.exportRange);
+          renderExportRangeButtons();
+        });
+      });
+      const exportBtn = document.getElementById("export-all-csv");
+      if (exportBtn) {
+        const active = DETAIL_RANGES.find((r) => r.hours === S.exportRangeHours);
+        exportBtn.textContent = `Download CSV (${active ? active.label : S.exportRangeHours + "H"})`;
+      }
     }
 
     function updateCellar() {
@@ -1221,6 +1571,16 @@
         }
         const voltsEl = document.getElementById(`${node.id}-voltage`);
         if (voltsEl) voltsEl.textContent = volts === null ? "\u2014" : `${volts.toFixed(2)} V`;
+        const og = toNumber(S.states[`number.${node.id}_starting_gravity`]);
+        const abvEl = document.getElementById(`${node.id}-abv`);
+        if (abvEl) {
+          if (og !== null && sg !== null) {
+            const abv = Math.max(0, (og - sg) * 131.25);
+            abvEl.textContent = `${abv.toFixed(1)}%`;
+          } else {
+            abvEl.textContent = "\u2014";
+          }
+        }
         const lastEl = document.getElementById(`${node.id}-last-update`);
         if (lastEl) lastEl.textContent = rel(lastUpdate);
       }
@@ -1237,6 +1597,617 @@
       const gwMacEl = document.getElementById("gw-mac");
       const gwMac = S.states["sensor.dads_house_v_stat_gateway_gateway_mac"];
       if (gwMacEl) gwMacEl.textContent = gwMac && gwMac.state && gwMac.state !== "unknown" ? gwMac.state : "\u2014";
+    }
+
+    function renderDetail(nodeId) {
+      const node = NODES.find((n) => n.id === nodeId) || NODES[0];
+      if (!node) {
+        setView("cellar");
+        return;
+      }
+      S.detailNode = node;
+      const nodeNumber = NODES.indexOf(node) + 1;
+      const main = document.getElementById("main");
+      main.innerHTML = `
+        <section class="hero fade-in">
+          <div>
+            <button class="btn back-btn" type="button" id="detail-back" style="margin-bottom:12px">Back to Cellar</button>
+            <h1>${escapeHtml(node.label)} <span class="accent">Details</span></h1>
+            <p>${escapeHtml(node.name)} · every live item, full historical readings, and starting gravity for ABV.</p>
+          </div>
+          <div class="hero-meta">
+            <span class="status muted" id="detail-status">No data</span>
+            <span class="pill">Last update <strong id="detail-last-update">\u2014</strong></span>
+          </div>
+        </section>
+
+        <section class="detail-grid">
+          <article class="card section fade-in" style="--node-accent:${node.accent}">
+            <div class="step"><div class="step-num">${nodeNumber}</div><h2>Live Readings</h2></div>
+            <div class="detail-gauge">
+              <div class="gauge-wrap">
+                <svg viewBox="0 0 220 220" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="detail-gauge-grad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0" stop-color="${node.accent}"/>
+                      <stop offset="1" stop-color="#ffdf9e"/>
+                    </linearGradient>
+                  </defs>
+                  <circle class="gauge-track" cx="110" cy="110" r="92"/>
+                  <circle class="gauge-arc" id="detail-gauge-arc" cx="110" cy="110" r="92" stroke="url(#detail-gauge-grad)" stroke-dasharray="578.05" stroke-dashoffset="578.05"/>
+                </svg>
+                <div class="gauge-center">
+                  <div class="gauge-value" id="detail-sg">\u2014</div>
+                  <div class="gauge-label">Specific Gravity</div>
+                </div>
+              </div>
+              <div class="detail-gauge-copy">
+                <h3>${escapeHtml(node.name)}</h3>
+                <p>Node MAC <strong id="detail-mac">\u2014</strong></p>
+                <p id="detail-status-copy">Waiting for the next wake cycle.</p>
+              </div>
+            </div>
+            <div class="live-grid detail-live-grid">
+              <div class="live-box"><div class="label">Specific Gravity</div><div class="value" id="detail-live-sg">\u2014</div><div class="sub">Current SG</div></div>
+              <div class="live-box"><div class="label">Tilt</div><div class="value" id="detail-live-tilt">\u2014</div><div class="sub">Angle from vertical</div></div>
+              <div class="live-box"><div class="label">Wine Temperature</div><div class="value" id="detail-live-temp">\u2014</div><div class="sub">DS18B20 probe</div></div>
+              <div class="live-box"><div class="label">Battery</div><div class="value" id="detail-live-batt">\u2014</div><div class="sub">18650 cell</div></div>
+              <div class="live-box"><div class="label">Battery Voltage</div><div class="value" id="detail-live-volt">\u2014</div><div class="sub">Divider reading</div></div>
+              <div class="live-box"><div class="label">Last Update</div><div class="value" style="font-size:16px" id="detail-live-updated">\u2014</div><div class="sub">Node report time</div></div>
+            </div>
+          </article>
+
+          <article class="card section fade-in">
+            <div class="step"><div class="step-num">OG</div><h2>Starting Gravity &amp; ABV</h2></div>
+            <p>Enter the original gravity measured before fermentation started. It is stored per hydrometer in Home Assistant and used to estimate ABV.</p>
+            <div class="og-input-row">
+              <input id="detail-og-input" type="number" min="0.980" max="1.200" step="0.001" placeholder="1.090" inputmode="decimal" aria-label="Starting gravity" />
+              <button class="btn primary" type="button" id="detail-og-save">Save Starting Gravity</button>
+            </div>
+            <div class="og-result">
+              <div class="og-big">
+                <div class="label">Estimated ABV</div>
+                <div class="value" id="detail-abv">\u2014</div>
+                <div class="sub" id="detail-abv-sub">Set a starting gravity to calculate ABV.</div>
+              </div>
+              <div class="result-card"><div class="label">Gravity drop</div><div class="value" id="detail-drop">\u2014</div></div>
+              <div class="result-card"><div class="label">Current SG</div><div class="value" id="detail-og-current">\u2014</div></div>
+            </div>
+            <div class="callout" style="margin-bottom:0">ABV estimate uses the standard homebrew approximation: <code>(OG − FG) × 131.25</code>.</div>
+          </article>
+        </section>
+
+        <section class="card section fade-in">
+          <div class="history-head">
+            <div class="step"><div class="step-num">H</div><h2>Historical Readings</h2></div>
+            <div class="range-buttons" id="detail-ranges"></div>
+          </div>
+          <div class="metric-tabs" id="detail-metrics"></div>
+          <div class="chart-summary" id="detail-chart-summary"></div>
+          <div class="detail-chart-wrap" id="detail-chart-wrap">
+            <svg class="detail-chart" id="detail-chart-svg" viewBox="0 0 800 280" preserveAspectRatio="none" aria-hidden="true">
+              <g id="detail-chart-grid"></g>
+              <path class="detail-chart-area" id="detail-chart-area" d=""></path>
+              <path class="detail-chart-line" id="detail-chart-line" d=""></path>
+              <circle class="detail-chart-dot" id="detail-chart-dot" r="4" style="display:none"></circle>
+            </svg>
+            <div class="chart-empty-msg" id="detail-chart-empty">No historical data yet</div>
+            <div class="chart-tooltip" id="detail-tooltip"></div>
+          </div>
+          <div class="detail-chart-axis"><span id="detail-axis-start"></span><span id="detail-axis-mid"></span><span id="detail-axis-end"></span></div>
+          <div class="table-head">
+            <strong>All readings</strong>
+            <span id="detail-row-count" class="subtle"></span>
+            <button class="btn" type="button" id="detail-csv">Download CSV</button>
+          </div>
+          <div class="data-table-wrap">
+            <table id="detail-table">
+              <thead><tr><th>Time</th><th>SG</th><th>Tilt</th><th>Temp</th><th>Battery</th><th>Voltage</th></tr></thead>
+              <tbody id="detail-table-body"></tbody>
+            </table>
+          </div>
+        </section>
+      `;
+
+      document.getElementById("detail-back").addEventListener("click", () => setView("cellar"));
+      const ogInput = document.getElementById("detail-og-input");
+      ogInput.addEventListener("input", () => {
+        ogInput.dataset.dirty = "1";
+        updateDetailAbv();
+      });
+      document.getElementById("detail-og-save").addEventListener("click", saveStartingGravity);
+      document.getElementById("detail-csv").addEventListener("click", exportDetailCsv);
+      const svg = document.getElementById("detail-chart-svg");
+      svg.addEventListener("pointermove", showDetailTooltip);
+      svg.addEventListener("pointerdown", showDetailTooltip);
+      svg.addEventListener("pointerleave", hideDetailTooltip);
+      svg.addEventListener("pointercancel", hideDetailTooltip);
+
+      renderDetailRangeButtons();
+      renderDetailMetricButtons();
+      updateDetail();
+      if (S.detailHistoryLoaded && S.detailHistoryKey === `${node.id}:${S.detailRangeHours}`) {
+        renderDetailHistory();
+      }
+      fetchDetailHistory();
+    }
+
+    function renderDetailRangeButtons() {
+      const container = document.getElementById("detail-ranges");
+      if (!container) return;
+      container.innerHTML = DETAIL_RANGES.map((range) => (
+        `<button type="button" class="chip-btn ${range.hours === S.detailRangeHours ? "active" : ""}" data-detail-range="${range.hours}">${range.label}</button>`
+      )).join("");
+      container.querySelectorAll("[data-detail-range]").forEach((button) => {
+        button.addEventListener("click", () => {
+          S.detailRangeHours = Number(button.dataset.detailRange);
+          renderDetailRangeButtons();
+          S.detailHistoryLoaded = false;
+          S.detailHistoryKey = null;
+          fetchDetailHistory(true);
+        });
+      });
+    }
+
+    function renderDetailMetricButtons() {
+      const container = document.getElementById("detail-metrics");
+      if (!container) return;
+      container.innerHTML = DETAIL_METRICS.map((metric) => (
+        `<button type="button" class="chip-btn ${metric.id === S.detailMetric ? "active" : ""}" data-detail-metric="${metric.id}">${metric.label}</button>`
+      )).join("");
+      container.querySelectorAll("[data-detail-metric]").forEach((button) => {
+        button.addEventListener("click", () => {
+          S.detailMetric = button.dataset.detailMetric;
+          renderDetailMetricButtons();
+          renderDetailHistory();
+        });
+      });
+    }
+
+    function updateDetailHistoryMeta() {
+      const countEl = document.getElementById("detail-row-count");
+      if (!countEl) return;
+      countEl.textContent = S.detailLoading ? "Loading history..." : "";
+      const empty = document.getElementById("detail-chart-empty");
+      if (empty && S.detailLoading) {
+        empty.textContent = "Loading history...";
+        empty.classList.add("show");
+      }
+    }
+
+    function updateDetail() {
+      if (S.view !== "detail" || !S.detailNode) return;
+      const node = S.detailNode;
+      const sg = toNumber(nodeState(node, "specific_gravity"));
+      const tilt = toNumber(nodeState(node, "tilt"));
+      const temp = toNumber(nodeState(node, "wine_temperature"));
+      const batt = toNumber(nodeState(node, "battery"));
+      const volts = toNumber(nodeState(node, "battery_voltage"));
+      const lastUpdate = toTimestamp(nodeState(node, "last_update"));
+      const status = statusFor(lastUpdate);
+
+      const statusEl = document.getElementById("detail-status");
+      if (statusEl) {
+        statusEl.textContent = status.text;
+        statusEl.className = `status ${status.cls}`;
+      }
+      const lastEl = document.getElementById("detail-last-update");
+      if (lastEl) lastEl.textContent = rel(lastUpdate);
+      const copyEl = document.getElementById("detail-status-copy");
+      if (copyEl) {
+        if (lastUpdate) copyEl.textContent = `${status.text} · last reported ${rel(lastUpdate)}`;
+        else copyEl.textContent = "Waiting for the next wake cycle.";
+      }
+      const sgEl = document.getElementById("detail-sg");
+      if (sgEl) sgEl.textContent = fmt(sg, 4);
+      const ring = document.getElementById("detail-gauge-arc");
+      if (ring) {
+        const circumference = 578.05;
+        const frac = sg === null ? 0 : Math.max(0, Math.min(1, (sg - SG_MIN) / (SG_MAX - SG_MIN)));
+        ring.style.strokeDashoffset = String(circumference * (1 - frac));
+      }
+      const setText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+      setText("detail-live-sg", fmt(sg, 4));
+      setText("detail-live-tilt", tilt === null ? "\u2014" : `${tilt.toFixed(1)}\u00b0`);
+      setText("detail-live-temp", temp === null ? "\u2014" : `${temp.toFixed(1)}\u00b0C`);
+      setText("detail-live-batt", batt === null || batt < 0 || batt > 100 ? "\u2014" : `${Math.round(batt)}%`);
+      setText("detail-live-volt", volts === null ? "\u2014" : `${volts.toFixed(2)} V`);
+      setText("detail-live-updated", rel(lastUpdate));
+      const source = nodeState(node, "specific_gravity") || nodeState(node, "battery") || nodeState(node, "last_update");
+      const mac = source?.attributes?.node_mac || "";
+      setText("detail-mac", mac || "\u2014");
+
+      const ogInput = document.getElementById("detail-og-input");
+      const storedOg = toNumber(S.states[`number.${node.id}_starting_gravity`]);
+      if (ogInput && document.activeElement !== ogInput && ogInput.dataset.dirty !== "1") {
+        ogInput.value = storedOg === null ? "" : storedOg.toFixed(3);
+      }
+      updateDetailAbv();
+    }
+
+    function updateDetailAbv() {
+      if (S.view !== "detail" || !S.detailNode) return;
+      const node = S.detailNode;
+      const sg = toNumber(nodeState(node, "specific_gravity"));
+      const ogInput = document.getElementById("detail-og-input");
+      const inputOg = ogInput && ogInput.value !== "" ? Number(ogInput.value) : null;
+      const storedOg = toNumber(S.states[`number.${node.id}_starting_gravity`]);
+      const og = inputOg !== null && Number.isFinite(inputOg) ? inputOg : storedOg;
+      const abvEl = document.getElementById("detail-abv");
+      const subEl = document.getElementById("detail-abv-sub");
+      const dropEl = document.getElementById("detail-drop");
+      const curEl = document.getElementById("detail-og-current");
+      if (curEl) curEl.textContent = fmt(sg, 4);
+      if (og !== null && sg !== null) {
+        const drop = Math.max(0, (og - sg) * 1000);
+        const abv = Math.max(0, (og - sg) * 131.25);
+        if (abvEl) abvEl.textContent = `${abv.toFixed(1)}%`;
+        if (subEl) subEl.textContent = `OG ${og.toFixed(3)} · SG ${sg.toFixed(4)}`;
+        if (dropEl) dropEl.textContent = `${drop.toFixed(0)} pts`;
+      } else {
+        if (abvEl) abvEl.textContent = "\u2014";
+        if (subEl) subEl.textContent = "Set a starting gravity to calculate ABV.";
+        if (dropEl) dropEl.textContent = "\u2014";
+      }
+    }
+
+    async function saveStartingGravity() {
+      if (!S.detailNode) return;
+      const input = document.getElementById("detail-og-input");
+      if (!input) return;
+      const value = Number(input.value);
+      if (!Number.isFinite(value) || value < 0.98 || value > 1.2) {
+        showToast("Enter a starting gravity between 0.980 and 1.200");
+        return;
+      }
+      const button = document.getElementById("detail-og-save");
+      if (button) {
+        button.disabled = true;
+        button.textContent = "Saving...";
+      }
+      try {
+        const res = await fetch("/api/services/number/set_value", {
+          method: "POST",
+          headers: { ...authHeaders(), "Content-Type": "application/json" },
+          body: JSON.stringify({
+            entity_id: `number.${S.detailNode.id}_starting_gravity`,
+            value
+          })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        input.dataset.dirty = "0";
+        input.value = value.toFixed(3);
+        await fetchStates();
+        updateDetail();
+        showToast("Starting gravity saved");
+      } catch (err) {
+        showToast("Could not save starting gravity");
+      } finally {
+        if (button) {
+          button.disabled = false;
+          button.textContent = "Save Starting Gravity";
+        }
+      }
+    }
+
+    function buildReadingRows(hist, node) {
+      const defs = [
+        ["sg", "specific_gravity"],
+        ["tilt", "tilt"],
+        ["temp", "wine_temperature"],
+        ["batt", "battery"],
+        ["volt", "battery_voltage"]
+      ];
+      const buckets = new Map();
+      for (const [key, suffix] of defs) {
+        const series = hist[`sensor.${node.id}_${suffix}`] || [];
+        for (const [ts, value] of series) {
+          const bucket = Math.floor(ts / 60000) * 60000;
+          let row = buckets.get(bucket);
+          if (!row) {
+            row = { bucket, latest: ts };
+            buckets.set(bucket, row);
+          }
+          row[key] = value;
+          if (ts > row.latest) row.latest = ts;
+        }
+      }
+      return Array.from(buckets.values()).sort((a, b) => b.latest - a.latest);
+    }
+
+    function renderDetailHistory() {
+      if (S.view !== "detail" || !S.detailNode) return;
+      const node = S.detailNode;
+      S.detailRows = buildReadingRows(S.detailHistory, node);
+      renderDetailTable();
+      const metric = DETAIL_METRICS.find((m) => m.id === S.detailMetric) || DETAIL_METRICS[0];
+      drawDetailChart(S.detailHistory[`sensor.${node.id}_${metric.id}`] || [], metric, node);
+      const csvBtn = document.getElementById("detail-csv");
+      if (csvBtn) {
+        const active = DETAIL_RANGES.find((r) => r.hours === S.detailRangeHours);
+        csvBtn.textContent = `Download CSV (${active ? active.label : S.detailRangeHours + "H"})`;
+      }
+    }
+
+    function renderDetailTable() {
+      const body = document.getElementById("detail-table-body");
+      const countEl = document.getElementById("detail-row-count");
+      if (!body) return;
+      const rows = S.detailRows || [];
+      const display = rows.slice(0, 400);
+      body.innerHTML = display.map((row) => {
+        const fmtCell = (value, decimals) => (value === undefined || !Number.isFinite(value) ? "\u2014" : value.toFixed(decimals));
+        return `<tr>
+          <td>${new Date(row.latest).toLocaleString()}</td>
+          <td>${fmtCell(row.sg, 4)}</td>
+          <td>${fmtCell(row.tilt, 2)}</td>
+          <td>${fmtCell(row.temp, 2)}</td>
+          <td>${fmtCell(row.batt, 0)}</td>
+          <td>${fmtCell(row.volt, 2)}</td>
+        </tr>`;
+      }).join("");
+      if (countEl) {
+        countEl.textContent = rows.length
+          ? (rows.length > 400 ? `Showing latest 400 of ${rows.length} readings (CSV includes all)` : `${rows.length} readings`)
+          : "No historical readings in this range.";
+      }
+    }
+
+    function drawDetailChart(points, metric, node) {
+      const svg = document.getElementById("detail-chart-svg");
+      const line = document.getElementById("detail-chart-line");
+      const area = document.getElementById("detail-chart-area");
+      const grid = document.getElementById("detail-chart-grid");
+      const dot = document.getElementById("detail-chart-dot");
+      const empty = document.getElementById("detail-chart-empty");
+      const summary = document.getElementById("detail-chart-summary");
+      const axisStart = document.getElementById("detail-axis-start");
+      const axisMid = document.getElementById("detail-axis-mid");
+      const axisEnd = document.getElementById("detail-axis-end");
+      if (!svg || !line || !area || !grid) return;
+
+      const colors = {
+        specific_gravity: "#ffdf9e",
+        tilt: "#f0b35e",
+        wine_temperature: "#7ac1ff",
+        battery: "#67d99e",
+        battery_voltage: "#c9a6ff"
+      };
+      const color = colors[metric.id] || node.accent || "#e8b96a";
+      line.style.stroke = color;
+      area.style.fill = color;
+
+      if (!points || points.length < 2) {
+        line.setAttribute("d", "");
+        area.setAttribute("d", "");
+        grid.innerHTML = "";
+        if (dot) dot.style.display = "none";
+        if (empty) {
+          empty.textContent = S.detailLoading ? "Loading history..." : "No historical data yet";
+          empty.classList.add("show");
+        }
+        if (summary) summary.innerHTML = "";
+        if (axisStart) axisStart.textContent = "";
+        if (axisMid) axisMid.textContent = "";
+        if (axisEnd) axisEnd.textContent = "";
+        S.detailChart = null;
+        return;
+      }
+
+      const data = downsample(points, 700);
+      const W = 800, H = 280, padX = 16, padTop = 16, padBottom = 16;
+      const xs = data.map((p) => p[0]);
+      const ys = data.map((p) => p[1]);
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      let minY = Math.min(...ys), maxY = Math.max(...ys);
+      if (maxY === minY) {
+        const delta = Math.abs(maxY) > 1e-6 ? Math.abs(maxY) * 0.02 : 0.01;
+        minY -= delta;
+        maxY += delta;
+      } else {
+        const padY = (maxY - minY) * 0.08;
+        minY -= padY;
+        maxY += padY;
+      }
+      const spanX = maxX === minX ? 1 : maxX - minX;
+      const mapX = (x) => padX + ((x - minX) / spanX) * (W - padX * 2);
+      const mapY = (y) => H - padBottom - ((y - minY) / (maxY - minY)) * (H - padTop - padBottom);
+      let d = "";
+      for (let i = 0; i < data.length; i++) {
+        d += `${i === 0 ? "M" : "L"}${mapX(data[i][0]).toFixed(1)},${mapY(data[i][1]).toFixed(1)} `;
+      }
+      const lastX = mapX(data[data.length - 1][0]);
+      const firstX = mapX(data[0][0]);
+      line.setAttribute("d", d.trim());
+      area.setAttribute("d", `${d.trim()} L${lastX.toFixed(1)},${H - padBottom} L${firstX.toFixed(1)},${H - padBottom} Z`);
+
+      let gridHtml = "";
+      for (let i = 0; i <= 4; i++) {
+        const y = padTop + ((H - padTop - padBottom) * i) / 4;
+        gridHtml += `<line class="detail-chart-grid" x1="${padX}" x2="${W - padX}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`;
+      }
+      grid.innerHTML = gridHtml;
+      if (empty) empty.classList.remove("show");
+      if (dot) dot.style.display = "none";
+
+      const avg = ys.reduce((sum, value) => sum + value, 0) / ys.length;
+      if (summary) {
+        summary.innerHTML = `
+          <span>Min <strong>${Math.min(...ys).toFixed(metric.decimals)}${metric.unit}</strong></span>
+          <span>Max <strong>${Math.max(...ys).toFixed(metric.decimals)}${metric.unit}</strong></span>
+          <span>Avg <strong>${avg.toFixed(metric.decimals)}${metric.unit}</strong></span>
+          <span>Points <strong>${points.length}</strong></span>
+        `;
+      }
+      const fmtAxis = (ts) => {
+        const d = new Date(ts);
+        if (S.detailRangeHours <= 24) return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        return d.toLocaleDateString([], { month: "short", day: "numeric" });
+      };
+      if (axisStart) axisStart.textContent = fmtAxis(minX);
+      if (axisMid) axisMid.textContent = fmtAxis((minX + maxX) / 2);
+      if (axisEnd) axisEnd.textContent = fmtAxis(maxX);
+
+      S.detailChart = { points: data, minX, maxX, minY, maxY, padX, padTop, padBottom, W, H, metric, mapX, mapY };
+    }
+
+    function showDetailTooltip(evt) {
+      const chart = S.detailChart;
+      if (!chart) return;
+      const svg = document.getElementById("detail-chart-svg");
+      const wrap = document.getElementById("detail-chart-wrap");
+      const dot = document.getElementById("detail-chart-dot");
+      const tip = document.getElementById("detail-tooltip");
+      if (!svg || !wrap || !dot || !tip) return;
+      const svgRect = svg.getBoundingClientRect();
+      const wrapRect = wrap.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (evt.clientX - svgRect.left) / svgRect.width));
+      const targetX = chart.minX + ratio * (chart.maxX - chart.minX);
+      const points = chart.points;
+      let lo = 0, hi = points.length - 1;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (points[mid][0] < targetX) lo = mid + 1;
+        else hi = mid;
+      }
+      let idx = lo;
+      if (idx > 0 && Math.abs(points[idx - 1][0] - targetX) < Math.abs(points[idx][0] - targetX)) idx = idx - 1;
+      const [pxTs, pxValue] = points[idx];
+      const px = chart.mapX(pxTs);
+      const py = chart.mapY(pxValue);
+      dot.setAttribute("cx", px.toFixed(1));
+      dot.setAttribute("cy", py.toFixed(1));
+      dot.style.display = "";
+      tip.innerHTML = `<strong>${pxValue.toFixed(chart.metric.decimals)}${chart.metric.unit}</strong><br>${new Date(pxTs).toLocaleString()}`;
+      const left = (svgRect.left - wrapRect.left) + (px / chart.W) * svgRect.width;
+      const top = (svgRect.top - wrapRect.top) + (py / chart.H) * svgRect.height;
+      tip.style.left = `${left}px`;
+      tip.style.top = `${top}px`;
+      tip.classList.add("show");
+    }
+
+    function hideDetailTooltip() {
+      const dot = document.getElementById("detail-chart-dot");
+      const tip = document.getElementById("detail-tooltip");
+      if (dot) dot.style.display = "none";
+      if (tip) tip.classList.remove("show");
+    }
+
+    function csvEscape(value) {
+      if (value === null || value === undefined || !Number.isFinite(Number(value))) return "";
+      const text = String(value);
+      return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    }
+
+    function rowsToCsv(rows) {
+      const header = "timestamp,node,specific_gravity,tilt,wine_temperature,battery_pct,battery_voltage";
+      const lines = [header];
+      for (const row of rows) {
+        lines.push([
+          new Date(row.latest ?? row.ts).toISOString(),
+          csvEscape(row.nodeLabel),
+          csvEscape(row.sg),
+          csvEscape(row.tilt),
+          csvEscape(row.temp),
+          csvEscape(row.batt),
+          csvEscape(row.volt)
+        ].join(","));
+      }
+      return lines.join("\n");
+    }
+
+    function downloadCsvFile(filename, content) {
+      const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function csvFilename(prefix, hours) {
+      const active = DETAIL_RANGES.find((r) => r.hours === hours);
+      const label = (active ? active.label : `${hours}H`).toLowerCase();
+      const stamp = new Date().toISOString().slice(0, 10);
+      return `vstat-${prefix}-${label}-${stamp}.csv`;
+    }
+
+    async function exportDetailCsv() {
+      if (!S.detailNode) return;
+      const node = S.detailNode;
+      const button = document.getElementById("detail-csv");
+      if (button) {
+        button.disabled = true;
+        button.textContent = "Preparing CSV...";
+      }
+      try {
+        const suffixes = ["specific_gravity", "tilt", "wine_temperature", "battery", "battery_voltage"];
+        const hist = await fetchHistoryRange(
+          suffixes.map((suffix) => `sensor.${node.id}_${suffix}`),
+          S.detailRangeHours
+        );
+        const rows = buildReadingRows(hist, node).sort((a, b) => a.latest - b.latest);
+        for (const row of rows) row.nodeLabel = node.name;
+        if (!rows.length) {
+          showToast("No readings in that time range");
+          return;
+        }
+        downloadCsvFile(csvFilename(node.id.replace(/_/g, "-"), S.detailRangeHours), rowsToCsv(rows));
+        showToast(`Exported ${rows.length} readings`);
+      } catch (_) {
+        showToast("CSV export failed");
+      } finally {
+        if (button) {
+          button.disabled = false;
+          const active = DETAIL_RANGES.find((r) => r.hours === S.detailRangeHours);
+          button.textContent = `Download CSV (${active ? active.label : S.detailRangeHours + "H"})`;
+        }
+      }
+    }
+
+    async function exportAllCsv() {
+      const button = document.getElementById("export-all-csv");
+      if (button) {
+        button.disabled = true;
+        const previous = button.textContent;
+        button.textContent = "Preparing CSV...";
+        button.dataset.previous = previous;
+      }
+      try {
+        const suffixes = ["specific_gravity", "tilt", "wine_temperature", "battery", "battery_voltage"];
+        const entities = [];
+        for (const node of NODES) {
+          for (const suffix of suffixes) entities.push(`sensor.${node.id}_${suffix}`);
+        }
+        const hist = await fetchHistoryRange(entities, S.exportRangeHours);
+        const rows = [];
+        for (const node of NODES) {
+          for (const row of buildReadingRows(hist, node)) {
+            row.nodeLabel = node.name;
+            rows.push(row);
+          }
+        }
+        rows.sort((a, b) => a.latest - b.latest);
+        if (!rows.length) {
+          showToast("No readings in that time range");
+          return;
+        }
+        downloadCsvFile(csvFilename("all-nodes", S.exportRangeHours), rowsToCsv(rows));
+        showToast(`Exported ${rows.length} readings`);
+      } catch (_) {
+        showToast("CSV export failed");
+      } finally {
+        if (button) {
+          button.disabled = false;
+          if (button.dataset.previous) button.textContent = button.dataset.previous;
+        }
+      }
     }
 
     function renderConfig() {
@@ -1467,19 +2438,31 @@
 
     function updateCurrentView() {
       if (S.view === "cellar") updateCellar();
+      else if (S.view === "detail") updateDetail();
       else updateConfigLive();
     }
 
-    function setView(view, push = true) {
-      S.view = view === "config" ? "config" : "cellar";
-      document.getElementById("tab-cellar").classList.toggle("active", S.view === "cellar");
+    function setView(view, push = true, nodeId = null) {
+      if (view === "detail") {
+        const node = NODES.find((n) => n.id === nodeId) ||
+          (S.detailNode ? NODES.find((n) => n.id === S.detailNode.id) : null) ||
+          NODES[0];
+        S.view = "detail";
+        S.detailNode = node;
+      } else {
+        S.view = view === "config" ? "config" : "cellar";
+      }
+      document.getElementById("tab-cellar").classList.toggle("active", S.view === "cellar" || S.view === "detail");
       document.getElementById("tab-config").classList.toggle("active", S.view === "config");
       if (push) {
         const url = new URL(window.location.href);
         url.searchParams.set("view", S.view);
+        if (S.view === "detail" && S.detailNode) url.searchParams.set("node", S.detailNode.id);
+        else url.searchParams.delete("node");
         window.history.replaceState({}, "", url.toString());
       }
       if (S.view === "cellar") renderCellar();
+      else if (S.view === "detail") renderDetail(S.detailNode?.id);
       else renderConfig();
     }
 
@@ -1489,21 +2472,26 @@
     }
 
     async function refreshHistory() {
-      await fetchHistory();
-      if (S.view === "cellar") updateCellar();
+      if (S.view === "cellar") {
+        await fetchHistory();
+        if (S.view === "cellar") updateCellar();
+      } else if (S.view === "detail") {
+        await fetchDetailHistory(true);
+      }
     }
 
     document.getElementById("tab-cellar").addEventListener("click", () => setView("cellar"));
     document.getElementById("tab-config").addEventListener("click", () => setView("config"));
 
     const params = new URLSearchParams(window.location.search);
-    setView(params.get("view") || "cellar", false);
+    setView(params.get("view") || "cellar", false, params.get("node"));
     refresh();
-    refreshHistory();
+    if (S.view !== "detail") refreshHistory();
     setInterval(refresh, POLL_MS);
     setInterval(refreshHistory, 60000);
     setInterval(() => {
       if (S.view === "cellar") updateCellar();
+      else if (S.view === "detail") updateDetail();
       else updateConfigLive();
     }, 1000);
   </script>

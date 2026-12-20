@@ -25,7 +25,7 @@ The gateway is configured automatically over the local network. If it is on a ne
 
 After setup, two custom web panels appear in the Home Assistant sidebar:
 
-- **V-Stat** — live cellar dashboard for all hydrometer nodes (gravity, tilt, temperature, battery, history charts).
+- **V-Stat** — live cellar dashboard for all hydrometer nodes, with per-node details pages, full-range historical charts/tables, starting-gravity (OG) entry for ABV, and CSV export over selectable time ranges.
 - **V-Stat Setup** — installation, wiring, and SG calibration guide with a live calibration calculator.
 
 ### Manual
