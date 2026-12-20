@@ -1104,6 +1104,7 @@
           list.push(`sensor.${n.id}_${suffix}`);
         }
         list.push(`number.${n.id}_starting_gravity`);
+        list.push(`number.${n.id}_sg_offset`, `number.${n.id}_sg_scale`, `number.${n.id}_tilt_ref`);
       }
       return list;
     }
@@ -1679,6 +1680,41 @@
 
         <section class="card section fade-in">
           <div class="history-head">
+            <div class="step"><div class="step-num">CAL</div><h2>Calibration</h2></div>
+          </div>
+          <p>SG is calculated dynamically from this batch's tilt and calibration values. Changes apply immediately — no firmware reflash.</p>
+          <div class="live-grid detail-live-grid">
+            <div class="live-box"><div class="label">SG Offset</div><div class="value" id="detail-cal-offset">\u2014</div><div class="sub">Reference SG</div></div>
+            <div class="live-box"><div class="label">Tilt Reference</div><div class="value" id="detail-cal-ref">\u2014</div><div class="sub">Tilt at reference</div></div>
+            <div class="live-box"><div class="label">SG Scale</div><div class="value" id="detail-cal-scale">\u2014</div><div class="sub">SG change per degree</div></div>
+          </div>
+          <h3>Recalibrate from two reference points</h3>
+          <p>Float the hydrometer in two solutions with known SG (or take the current live tilt at each reference), then apply the recalculation.</p>
+          <div class="calc" style="margin-top:10px">
+            <div class="calc-grid">
+              <label>Reference SG 1 <input id="detail-cal-sg1" type="number" step="0.001" value="1.000" inputmode="decimal" /></label>
+              <label>Tilt 1 (°) <input id="detail-cal-t1" type="number" step="0.1" inputmode="decimal" /></label>
+              <label>Reference SG 2 <input id="detail-cal-sg2" type="number" step="0.001" value="1.030" inputmode="decimal" /></label>
+              <label>Tilt 2 (°) <input id="detail-cal-t2" type="number" step="0.1" inputmode="decimal" /></label>
+            </div>
+            <div class="btn-row">
+              <button class="btn" type="button" id="detail-use-tilt1">Use live tilt as Tilt 1</button>
+              <button class="btn" type="button" id="detail-use-tilt2">Use live tilt as Tilt 2</button>
+            </div>
+            <div class="result-grid">
+              <div class="result-card"><div class="label">sg_offset</div><div class="value" id="detail-cal-out-offset">\u2014</div></div>
+              <div class="result-card"><div class="label">tilt_ref</div><div class="value" id="detail-cal-out-tiltref">\u2014</div></div>
+              <div class="result-card"><div class="label">sg_scale</div><div class="value" id="detail-cal-out-scale">\u2014</div></div>
+            </div>
+            <div class="btn-row" style="margin-top:14px">
+              <button class="btn primary" type="button" id="detail-apply-cal">Apply Calibration to ${escapeHtml(node.label)}</button>
+            </div>
+            <p class="subtle" id="detail-cal-status" style="margin:10px 0 0">Enter both reference points to preview and apply calibration.</p>
+          </div>
+        </section>
+
+        <section class="card section fade-in">
+          <div class="history-head">
             <div class="step"><div class="step-num">H</div><h2>Historical Readings</h2></div>
             <div class="range-buttons" id="detail-ranges"></div>
           </div>
@@ -1717,6 +1753,13 @@
       });
       document.getElementById("detail-og-save").addEventListener("click", saveStartingGravity);
       document.getElementById("detail-csv").addEventListener("click", exportDetailCsv);
+      ["detail-cal-sg1", "detail-cal-t1", "detail-cal-sg2", "detail-cal-t2"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener("input", updateDetailCalPreview);
+      });
+      document.getElementById("detail-use-tilt1").addEventListener("click", () => useDetailLiveTilt("detail-cal-t1"));
+      document.getElementById("detail-use-tilt2").addEventListener("click", () => useDetailLiveTilt("detail-cal-t2"));
+      document.getElementById("detail-apply-cal").addEventListener("click", applyDetailCalibration);
       const svg = document.getElementById("detail-chart-svg");
       svg.addEventListener("pointermove", showDetailTooltip);
       svg.addEventListener("pointerdown", showDetailTooltip);
@@ -1826,6 +1869,114 @@
         ogInput.value = storedOg === null ? "" : storedOg.toFixed(3);
       }
       updateDetailAbv();
+      updateDetailCalibrationValues();
+    }
+
+    function updateDetailCalibrationValues() {
+      if (S.view !== "detail" || !S.detailNode) return;
+      const node = S.detailNode;
+      const offset = toNumber(S.states[`number.${node.id}_sg_offset`]);
+      const scale = toNumber(S.states[`number.${node.id}_sg_scale`]);
+      const ref = toNumber(S.states[`number.${node.id}_tilt_ref`]);
+      const setText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+      setText("detail-cal-offset", offset === null ? "\u2014" : offset.toFixed(3));
+      setText("detail-cal-scale", scale === null ? "\u2014" : scale.toFixed(6));
+      setText("detail-cal-ref", ref === null ? "\u2014" : `${ref.toFixed(1)}\u00b0`);
+      updateDetailCalPreview();
+    }
+
+    function detailCalPointValues() {
+      const read = (id) => {
+        const el = document.getElementById(id);
+        if (!el || el.value === "") return null;
+        const value = Number(el.value);
+        return Number.isFinite(value) ? value : null;
+      };
+      const sg1 = read("detail-cal-sg1");
+      const t1 = read("detail-cal-t1");
+      const sg2 = read("detail-cal-sg2");
+      const t2 = read("detail-cal-t2");
+      if (sg1 === null || t1 === null || sg2 === null || t2 === null || t1 === t2) {
+        return { sg1, t1, sg2, t2, valid: false };
+      }
+      const scale = (sg2 - sg1) / (t2 - t1);
+      return { sg1, t1, sg2, t2, scale, offset: sg1, tiltRef: t1, valid: Number.isFinite(scale) };
+    }
+
+    function updateDetailCalPreview() {
+      const point = detailCalPointValues();
+      const setText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+      if (!point.valid) {
+        setText("detail-cal-out-offset", point.sg1 === null ? "\u2014" : point.sg1.toFixed(3));
+        setText("detail-cal-out-tiltref", point.t1 === null ? "\u2014" : point.t1.toFixed(1));
+        setText("detail-cal-out-scale", "\u2014");
+        return;
+      }
+      setText("detail-cal-out-offset", point.offset.toFixed(3));
+      setText("detail-cal-out-tiltref", point.tiltRef.toFixed(1));
+      setText("detail-cal-out-scale", point.scale.toFixed(6));
+    }
+
+    function useDetailLiveTilt(inputId) {
+      if (!S.detailNode) return;
+      const tilt = toNumber(nodeState(S.detailNode, "tilt"));
+      if (tilt === null) {
+        showToast("No live tilt reading yet");
+        return;
+      }
+      const input = document.getElementById(inputId);
+      if (input) {
+        input.value = tilt.toFixed(1);
+        updateDetailCalPreview();
+      }
+    }
+
+    async function applyDetailCalibration() {
+      if (!S.detailNode) return;
+      const node = S.detailNode;
+      const point = detailCalPointValues();
+      const statusEl = document.getElementById("detail-cal-status");
+      if (!point.valid) {
+        if (statusEl) statusEl.textContent = "Enter two valid reference points with different tilts.";
+        showToast("Check the reference points");
+        return;
+      }
+      const button = document.getElementById("detail-apply-cal");
+      if (button) {
+        button.disabled = true;
+        button.textContent = "Applying...";
+      }
+      const entries = [
+        [`number.${node.id}_sg_offset`, point.offset],
+        [`number.${node.id}_sg_scale`, point.scale],
+        [`number.${node.id}_tilt_ref`, point.tiltRef]
+      ];
+      try {
+        const responses = await Promise.all(entries.map(([entity_id, value]) => fetch("/api/services/number/set_value", {
+          method: "POST",
+          headers: { ...authHeaders(), "Content-Type": "application/json" },
+          body: JSON.stringify({ entity_id, value })
+        })));
+        if (responses.some((res) => !res.ok)) throw new Error("service call failed");
+        if (statusEl) statusEl.textContent = `Applied to ${node.label}: offset ${point.offset.toFixed(3)}, scale ${point.scale.toFixed(6)}, tilt ref ${point.tiltRef.toFixed(1)}\u00b0`;
+        await fetchStates();
+        updateDetail();
+        showToast("Calibration applied");
+      } catch (_) {
+        if (statusEl) statusEl.textContent = "Could not apply calibration.";
+        showToast("Calibration failed");
+      } finally {
+        if (button) {
+          button.disabled = false;
+          button.textContent = `Apply Calibration to ${node.label}`;
+        }
+      }
     }
 
     function updateDetailAbv() {
@@ -2287,30 +2438,29 @@
 
         <section class="card section fade-in">
           <div class="step"><div class="step-num">5</div><h2>Calibrate tilt → Specific Gravity</h2></div>
-          <p>The gateway converts measured tilt into SG with a linear calibration stored in <code>vstat-gateway.yaml</code>:</p>
+          <p>SG is calculated dynamically per batch in Home Assistant from live tilt and three persistent calibration numbers:</p>
           <pre>SG = sg_offset + sg_scale × (tilt - tilt_ref)</pre>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Parameter</th><th>Current</th><th>Meaning</th></tr></thead>
               <tbody>
-                <tr><td><code>sg_offset</code></td><td>1.000</td><td>Reference SG at the reference tilt</td></tr>
-                <tr><td><code>sg_scale</code></td><td>0.0</td><td>SG change per degree of tilt</td></tr>
-                <tr><td><code>tilt_ref</code></td><td>0.0</td><td>Tilt at the reference solution</td></tr>
+                <tr><td><code>sg_offset</code></td><td>Default 1.000</td><td>Reference SG at the reference tilt</td></tr>
+                <tr><td><code>sg_scale</code></td><td>Default 0.0</td><td>SG change per degree of tilt</td></tr>
+                <tr><td><code>tilt_ref</code></td><td>Default 0.0</td><td>Tilt at the reference solution</td></tr>
               </tbody>
             </table>
           </div>
           <h3>Procedure</h3>
           <ol>
             <li>Float the hydrometer in a reference solution of known SG (distilled water ≈ 1.000 or a confirmed dry wine sample).</li>
-            <li>Read the live <strong>Tilt</strong> for that node from this page.</li>
-            <li>Repeat with a second reference solution of a different known SG.</li>
-            <li>Use the calculator below to compute the three calibration values.</li>
-            <li>Update the substitutions in <code>vstat-gateway.yaml</code> and upload via OTA:</li>
+            <li>Open the <strong>Batch 1</strong> or <strong>Batch 2</strong> details page and read the live Tilt.</li>
+            <li>Repeat with a second reference solution of a different known SG (or a second settled tilt).</li>
+            <li>In the batch's Details page → <strong>Calibration</strong> card, enter the two SG/tilt points.</li>
+            <li>Press <strong>Apply Calibration</strong>. The new values are saved per batch and take effect immediately — no firmware reflash.</li>
           </ol>
-          <pre>esphome upload vstat-gateway.yaml --device &lt;gateway-ip&gt;</pre>
 
           <div class="calc">
-            <strong>Calibration calculator</strong>
+            <strong>Quick calibration preview calculator</strong>
             <div class="calc-grid">
               <label>Reference SG 1 <input id="calc-sg1" type="number" step="0.001" value="1.000" /></label>
               <label>Tilt 1 (°) <input id="calc-t1" type="number" step="0.1" /></label>
@@ -2328,9 +2478,9 @@
               <div class="result-card"><div class="label">tilt_ref</div><div class="value" id="calc-out-tiltref">—</div></div>
               <div class="result-card"><div class="label">sg_scale</div><div class="value" id="calc-out-scale">—</div></div>
             </div>
-            <pre id="calc-yaml">Enter both reference points to generate the calibration YAML.</pre>
+            <pre id="calc-yaml">Open a batch's Details page → Calibration to apply values directly.</pre>
           </div>
-          <div class="callout">Calibration is currently shared by all nodes. If different hydrometers need independent calibration, per-node calibration can be added.</div>
+          <div class="callout">Each hydrometer has its own independent calibration stored in Home Assistant, so Batch 1 and Batch 2 can be recalibrated separately at any time without touching firmware.</div>
         </section>
 
         <section class="card section fade-in">
@@ -2411,14 +2561,14 @@
         outScale.textContent = "\u2014";
         outYaml.textContent = t2 === t1 && Number.isFinite(t1)
           ? "Reference tilts must be different to compute a scale."
-          : "Enter both reference points to generate the calibration YAML.";
+          : "Open a batch's Details page → Calibration to apply values directly.";
         return;
       }
       const scale = (sg2 - sg1) / (t2 - t1);
       outOffset.textContent = sg1.toFixed(3);
       outTiltRef.textContent = t1.toFixed(1);
       outScale.textContent = scale.toFixed(6);
-      outYaml.textContent = `substitutions:\n  sg_offset: ${sg1.toFixed(3)}\n  sg_scale: ${scale.toFixed(6)}\n  tilt_ref: ${t1.toFixed(1)}`;
+      outYaml.textContent = `Preview: open Batch 1 or Batch 2 details → Calibration to apply these values directly.\nsg_offset ${sg1.toFixed(3)} · tilt_ref ${t1.toFixed(1)} · sg_scale ${scale.toFixed(6)}`;
     }
 
     function updateConfigLive() {

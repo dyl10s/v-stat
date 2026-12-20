@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import socket
 from datetime import timedelta
 from pathlib import Path
@@ -26,10 +27,11 @@ from .const import (
     RUNTIME_ADD_NUMBERS,
     RUNTIME_ENTITIES,
     RUNTIME_GATEWAY_ENTITY,
+    RUNTIME_NODE_VALUES,
     RUNTIME_NUMBERS,
     RUNTIME_WEBHOOK_ID,
 )
-from .number import VStatStartingGravity
+from .number import VStatNumber
 from .sensor import VStatGatewayHeartbeatSensor, VStatSensor, friendly_node_name, slugify
 
 _LOGGER = logging.getLogger(__name__)
@@ -182,6 +184,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         RUNTIME_ADD_ENTITIES: None,
         RUNTIME_NUMBERS: {},
         RUNTIME_ADD_NUMBERS: None,
+        RUNTIME_NODE_VALUES: {},
         RUNTIME_GATEWAY_ENTITY: None,
         RUNTIME_WEBHOOK_ID: entry.data[CONF_WEBHOOK_ID],
         RUNTIME_GATEWAY_HOSTS: set(),
@@ -299,6 +302,81 @@ async def _async_handle_webhook(
     return web.Response(text="ok")
 
 
+def _parse_state_float(state) -> float | None:
+    if state is None:
+        return None
+    try:
+        value = float(state)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _calibration_value(runtime: dict, node_slug: str, key: str, default: float) -> float:
+    entity = runtime.get(RUNTIME_NUMBERS, {}).get(f"{node_slug}:{key}")
+    if entity is None:
+        return default
+    value = getattr(entity, "native_value", None)
+    if isinstance(value, (int, float)) and math.isfinite(value):
+        return float(value)
+    return default
+
+
+def _compute_sg_state(runtime: dict, node_slug: str) -> str:
+    tilt = runtime.get(RUNTIME_NODE_VALUES, {}).get(node_slug, {}).get("tilt")
+    if tilt is None:
+        return "nan"
+    offset = _calibration_value(runtime, node_slug, "sg_offset", 1.0)
+    scale = _calibration_value(runtime, node_slug, "sg_scale", 0.0)
+    tilt_ref = _calibration_value(runtime, node_slug, "tilt_ref", 0.0)
+    sg = offset + scale * (tilt - tilt_ref)
+    return "nan" if not math.isfinite(sg) else f"{sg:.4f}"
+
+
+def _recompute_specific_gravity(runtime: dict, node_slug: str) -> None:
+    entity = runtime.get(RUNTIME_ENTITIES, {}).get(f"{node_slug}_specific_gravity")
+    if entity is not None:
+        entity.set_value(_compute_sg_state(runtime, node_slug))
+
+
+def _ensure_number_entities(runtime: dict, node_slug: str, node_name: str) -> None:
+    add_numbers = runtime.get(RUNTIME_ADD_NUMBERS)
+    if add_numbers is None:
+        return
+    numbers: dict = runtime.setdefault(RUNTIME_NUMBERS, {})
+    new_entities = []
+
+    def ensure(key: str, entity: VStatNumber) -> None:
+        storage_key = f"{node_slug}:{key}"
+        if storage_key not in numbers:
+            numbers[storage_key] = entity
+            new_entities.append(entity)
+
+    ensure(
+        "starting_gravity",
+        VStatNumber(
+            node_slug, node_name, "starting_gravity", "Starting Gravity", "mdi:flask",
+            0.980, 1.200, 0.001,
+        ),
+    )
+    cal_specs = (
+        ("sg_offset", "SG Offset", "mdi:scale-balance", 0.800, 1.300, 0.001, 1.000),
+        ("sg_scale", "SG Scale", "mdi:angle-acute", -0.050, 0.050, 0.000001, 0.0),
+        ("tilt_ref", "Tilt Reference", "mdi:axis-arrow", -180.0, 180.0, 0.01, 0.0),
+    )
+    for key, name, icon, min_value, max_value, step, default in cal_specs:
+        ensure(
+            key,
+            VStatNumber(
+                node_slug, node_name, key, name, icon,
+                min_value, max_value, step, default,
+                on_change=lambda _value, slug=node_slug: _recompute_specific_gravity(runtime, slug),
+            ),
+        )
+    if new_entities:
+        add_numbers(new_entities)
+
+
 def _handle_node_update(hass: HomeAssistant, runtime: dict, payload: dict) -> None:
     node_name = payload.get("node")
     sensors = payload.get("sensors")
@@ -315,18 +393,19 @@ def _handle_node_update(hass: HomeAssistant, runtime: dict, payload: dict) -> No
     if add_entities is None:
         return
 
-    numbers: dict = runtime.get(RUNTIME_NUMBERS, {})
-    add_numbers = runtime.get(RUNTIME_ADD_NUMBERS)
-    if add_numbers is not None and node_slug not in numbers:
-        number_entity = VStatStartingGravity(node_slug, node_name)
-        numbers[node_slug] = number_entity
-        add_numbers([number_entity])
+    _ensure_number_entities(runtime, node_slug, node_name)
+
+    if "tilt" in sensors and isinstance(sensors["tilt"], dict):
+        tilt_value = _parse_state_float(sensors["tilt"].get("state"))
+        runtime.setdefault(RUNTIME_NODE_VALUES, {}).setdefault(node_slug, {})["tilt"] = tilt_value
 
     new_entities = []
     for sensor_id, meta in sensors.items():
         if not isinstance(sensor_id, str) or not isinstance(meta, dict):
             continue
         state = meta.get("state")
+        if sensor_id == "specific_gravity":
+            state = _compute_sg_state(runtime, node_slug)
         if state is None:
             continue
         key = f"{node_slug}_{sensor_id}"
