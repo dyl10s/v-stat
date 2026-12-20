@@ -1144,7 +1144,8 @@
       detailChart: null,
       exportRangeHours: 24,
       batches: {},
-      detailBatch: "all"
+      detailBatch: "all",
+      token: null
     };
 
     async function callHaService(domain, service, data) {
@@ -1227,7 +1228,7 @@
       showToast._timer = setTimeout(() => toast.classList.remove("show"), 2600);
     }
 
-    function getToken() {
+    function getTokenFromStorage() {
       try {
         const direct = localStorage.getItem("hassTokens");
         if (direct) {
@@ -1245,6 +1246,30 @@
         }
       } catch (_) {}
       return null;
+    }
+
+    function getToken() {
+      if (S.token) return S.token;
+      const stored = getTokenFromStorage();
+      if (stored) S.token = stored;
+      return S.token;
+    }
+
+    async function resolveToken() {
+      for (const win of [window.parent, window.top]) {
+        try {
+          if (!win || win === window || !win.hassConnection) continue;
+          const conn = await win.hassConnection;
+          const token = conn && conn.auth && conn.auth.accessToken;
+          if (token) {
+            S.token = token;
+            return token;
+          }
+        } catch (_) {}
+      }
+      const stored = getTokenFromStorage();
+      S.token = stored || null;
+      return S.token;
     }
 
     function authHeaders() {
@@ -3134,20 +3159,25 @@
     document.getElementById("tab-cellar").addEventListener("click", () => setView("cellar"));
     document.getElementById("tab-config").addEventListener("click", () => setView("config"));
 
-    const params = new URLSearchParams(window.location.search);
-    setView(params.get("view") || "cellar", false, params.get("node"));
-    fetchBatches();
-    refresh();
-    if (S.view !== "detail") refreshHistory();
-    setInterval(refresh, POLL_MS);
-    setInterval(refreshHistory, 60000);
-    setInterval(fetchBatches, 15000);
-    setInterval(() => {
-      if (S.view === "cellar") updateCellar();
-      else if (S.view === "detail") updateDetail();
-      else if (S.view === "calibration") updateCalibration();
-      else updateConfigLive();
-    }, 1000);
+    async function initApp() {
+      await resolveToken();
+      const params = new URLSearchParams(window.location.search);
+      setView(params.get("view") || "cellar", false, params.get("node"));
+      fetchBatches();
+      refresh();
+      if (S.view !== "detail") refreshHistory();
+      setInterval(resolveToken, 30000);
+      setInterval(refresh, POLL_MS);
+      setInterval(refreshHistory, 60000);
+      setInterval(fetchBatches, 15000);
+      setInterval(() => {
+        if (S.view === "cellar") updateCellar();
+        else if (S.view === "detail") updateDetail();
+        else if (S.view === "calibration") updateCalibration();
+        else updateConfigLive();
+      }, 1000);
+    }
+    initApp();
   </script>
 </body>
 </html>

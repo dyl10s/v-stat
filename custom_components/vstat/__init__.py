@@ -56,7 +56,6 @@ PANEL_JS = (WEB_DIR / "panel.js").read_text(encoding="utf-8")
 ICON_PNG = (BRAND_DIR / "icon.png").read_bytes()
 
 PANELS = (
-    ("vstat", "V-Stat", "mdi:glass-wine", "vstat-cellar-panel"),
     ("vstat-setup", "V-Stat Setup", "mdi:cog", "vstat-config-panel"),
 )
 
