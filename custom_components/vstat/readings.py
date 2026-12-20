@@ -155,6 +155,52 @@ class ReadingStore:
                         ),
                     )
 
+    def export_history(
+        self,
+        node: str | None = None,
+        start_ms: int | None = None,
+        end_ms: int | None = None,
+        sensors: list[str] | None = None,
+    ) -> list[list[dict]]:
+        where = []
+        params: list = []
+        if node:
+            where.append("node = ?")
+            params.append(node)
+        if start_ms is not None:
+            where.append("ts_ms >= ?")
+            params.append(start_ms)
+        if end_ms is not None:
+            where.append("ts_ms <= ?")
+            params.append(end_ms)
+        if sensors:
+            placeholders = ",".join("?" for _ in sensors)
+            where.append(f"sensor IN ({placeholders})")
+            params.extend(sensors)
+        clause = f" WHERE {' AND '.join(where)}" if where else ""
+
+        with self._lock:
+            conn = self._conn
+            if conn is None:
+                return []
+            rows = conn.execute(
+                "SELECT ts_ms, ts, node, sensor, state FROM readings"
+                + clause
+                + " ORDER BY node ASC, sensor ASC, ts_ms ASC",
+                params,
+            ).fetchall()
+
+        series: dict[str, list[dict]] = {}
+        for _ts_ms, ts, row_node, sensor, state in rows:
+            entity_id = f"sensor.{row_node}_{sensor}"
+            item = {"state": "" if state is None else str(state), "last_changed": ts}
+            if entity_id not in series:
+                item["entity_id"] = entity_id
+                series[entity_id] = [item]
+            else:
+                series[entity_id].append(item)
+        return list(series.values())
+
     def export_csv(
         self,
         node: str | None = None,

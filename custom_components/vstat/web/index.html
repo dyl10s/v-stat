@@ -1372,10 +1372,30 @@
     }
 
     async function fetchHistoryWindow(entities, startDate, endDate) {
-      const url = `/api/history/period/${encodeURIComponent(startDate.toISOString())}?filter_entity_id=${encodeURIComponent(entities.join(","))}&end_time=${encodeURIComponent(endDate.toISOString())}&minimal_response&no_attributes`;
-      const res = await fetch(url, { headers: authHeaders(), cache: "no-store" });
-      if (!res.ok) return {};
-      return parseHistoryData(await res.json());
+      const groups = new Map();
+      for (const entity of entities) {
+        const node = NODES.find((n) => entity.startsWith(`sensor.${n.id}_`));
+        if (!node) continue;
+        const sensor = entity.slice(`sensor.${node.id}_`.length);
+        if (!groups.has(node.id)) groups.set(node.id, { node, sensors: [] });
+        groups.get(node.id).sensors.push(sensor);
+      }
+      const responses = await Promise.all([...groups.values()].map(async ({ node, sensors }) => {
+        const params = new URLSearchParams({
+          node: node.id,
+          start: startDate.toISOString(),
+          end: endDate.toISOString(),
+          sensors: sensors.join(",")
+        });
+        const res = await fetch(`/api/vstat/readings.json?${params.toString()}`, {
+          headers: authHeaders(),
+          cache: "no-store"
+        });
+        if (!res.ok) return [];
+        const data = await res.json();
+        return Array.isArray(data) ? data : [];
+      }));
+      return parseHistoryData(responses.flat());
     }
 
     async function fetchHistoryRange(entities, hours) {

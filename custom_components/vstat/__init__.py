@@ -87,6 +87,29 @@ class VStatBatchesView(http.HomeAssistantView):
         return web.json_response(manager.snapshot() if manager else {"nodes": {}})
 
 
+class VStatReadingsJsonView(http.HomeAssistantView):
+    url = "/api/vstat/readings.json"
+    name = "api:vstat:readings_json"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._hass = hass
+
+    async def get(self, request: web.Request) -> web.Response:
+        store: ReadingStore | None = self._hass.data.get(DOMAIN, {}).get("_reading_store")
+        if store is None:
+            return web.json_response({"series": []}, status=503)
+        node = request.query.get("node") or None
+        start_ms = iso_to_ms(request.query.get("start"))
+        end_ms = iso_to_ms(request.query.get("end"))
+        sensors_raw = request.query.get("sensors")
+        sensors = [s for s in sensors_raw.split(",") if s] if sensors_raw else None
+        series = await self._hass.async_add_executor_job(
+            store.export_history, node, start_ms, end_ms, sensors
+        )
+        return web.json_response(series)
+
+
 class VStatReadingsCsvView(http.HomeAssistantView):
     url = "/api/vstat/readings.csv"
     name = "api:vstat:readings"
@@ -330,6 +353,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.http.register_view(VStatIconView())
         hass.http.register_view(VStatBatchesView(hass))
         hass.http.register_view(VStatReadingsCsvView(hass))
+        hass.http.register_view(VStatReadingsJsonView(hass))
         domain_data["_views"] = True
 
     runtime = {
