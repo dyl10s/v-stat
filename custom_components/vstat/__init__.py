@@ -47,6 +47,9 @@ RUNTIME_ZC_BROWSER = "zc_browser"
 BASE_DIR = Path(__file__).parent
 WEB_DIR = BASE_DIR / "web"
 BRAND_DIR = BASE_DIR / "brand"
+WEB_INDEX_HTML = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+PANEL_JS = (WEB_DIR / "panel.js").read_text(encoding="utf-8")
+ICON_PNG = (BRAND_DIR / "icon.png").read_bytes()
 
 PANELS = (
     ("vstat", "V-Stat", "mdi:glass-wine", "vstat-cellar-panel"),
@@ -60,8 +63,7 @@ class VStatWebView(http.HomeAssistantView):
     requires_auth = False
 
     async def get(self, request: web.Request) -> web.Response:
-        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
-        return web.Response(text=html, content_type="text/html")
+        return web.Response(text=WEB_INDEX_HTML, content_type="text/html")
 
 
 class VStatPanelJsView(http.HomeAssistantView):
@@ -70,8 +72,7 @@ class VStatPanelJsView(http.HomeAssistantView):
     requires_auth = False
 
     async def get(self, request: web.Request) -> web.Response:
-        js = (WEB_DIR / "panel.js").read_text(encoding="utf-8")
-        return web.Response(text=js, content_type="application/javascript")
+        return web.Response(text=PANEL_JS, content_type="application/javascript")
 
 
 class VStatIconView(http.HomeAssistantView):
@@ -80,10 +81,7 @@ class VStatIconView(http.HomeAssistantView):
     requires_auth = False
 
     async def get(self, request: web.Request) -> web.Response:
-        return web.Response(
-            body=(BRAND_DIR / "icon.png").read_bytes(),
-            content_type="image/png",
-        )
+        return web.Response(body=ICON_PNG, content_type="image/png")
 
 
 def _register_panels(hass: HomeAssistant) -> None:
