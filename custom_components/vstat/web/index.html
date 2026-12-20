@@ -1098,8 +1098,8 @@
 
   <script>
     const NODES = [
-      { id: "v_stat_node_1", label: "Hydrometer 1", name: "V-Stat Node 1", accent: "#e8b96a" },
-      { id: "v_stat_node_2", label: "Hydrometer 2", name: "V-Stat Node 2", accent: "#e88aa2" }
+      { id: "v_stat_node_1", sourceId: "vstat-node-1", label: "Hydrometer 1", name: "V-Stat Node 1", accent: "#e8b96a" },
+      { id: "v_stat_node_2", sourceId: "vstat-node-2", label: "Hydrometer 2", name: "V-Stat Node 2", accent: "#e88aa2" }
     ];
 
     const GATEWAY_ENTITIES = [
@@ -1382,7 +1382,7 @@
       }
       const responses = await Promise.all([...groups.values()].map(async ({ node, sensors }) => {
         const params = new URLSearchParams({
-          node: node.id,
+          node: node.sourceId || node.id,
           start: startDate.toISOString(),
           end: endDate.toISOString(),
           sensors: sensors.join(",")
@@ -1393,7 +1393,17 @@
         });
         if (!res.ok) return [];
         const data = await res.json();
-        return Array.isArray(data) ? data : [];
+        if (!Array.isArray(data)) return [];
+        // The archive stores the node's ESPHome name (vstat-node-2); map back
+        // to the Home Assistant entity prefix (v_stat_node_2) used by the cards.
+        const sourcePrefix = `sensor.${node.sourceId || node.id}_`;
+        const targetPrefix = `sensor.${node.id}_`;
+        for (const series of data) {
+          if (Array.isArray(series) && series[0] && series[0].entity_id && series[0].entity_id.startsWith(sourcePrefix)) {
+            series[0].entity_id = targetPrefix + series[0].entity_id.slice(sourcePrefix.length);
+          }
+        }
+        return data;
       }));
       return parseHistoryData(responses.flat());
     }
@@ -2854,7 +2864,7 @@
           : (active ? active.label : `${S.detailRangeHours}H`).toLowerCase();
         const stamp = new Date().toISOString().slice(0, 10);
         const filename = `vstat-${node.id.replace(/_/g, "-")}-${rangeLabel}-${stamp}.csv`;
-        const ok = await downloadArchiveCsv(filename, node.id, windowInfo.start, windowInfo.end);
+        const ok = await downloadArchiveCsv(filename, node.sourceId || node.id, windowInfo.start, windowInfo.end);
         showToast(ok ? "CSV downloaded from the permanent archive" : "No readings in that range");
       } catch (_) {
         showToast("CSV export failed");

@@ -129,6 +129,9 @@ class VStatReadingsCsvView(http.HomeAssistantView):
         start_ms = iso_to_ms(request.query.get("start"))
         end_ms = iso_to_ms(request.query.get("end"))
 
+        def normalize_node(value: str) -> str:
+            return "".join(ch for ch in str(value).lower() if ch.isalnum())
+
         windows: dict[str, list[tuple[int, int, str]]] = {}
         if manager is not None:
             for node_key in manager.data.get("nodes", {}):
@@ -138,10 +141,10 @@ class VStatReadingsCsvView(http.HomeAssistantView):
                     end = iso_to_ms(batch.get("ended_at")) or int(datetime.now(timezone.utc).timestamp() * 1000)
                     if start is not None:
                         items.append((start, end, batch.get("name") or ""))
-                windows[node_key] = items
+                windows[normalize_node(node_key)] = items
 
         def batch_lookup(node_key: str, ts_ms: int) -> str:
-            for start, end, name in windows.get(node_key, []):
+            for start, end, name in windows.get(normalize_node(node_key), []):
                 if start <= ts_ms <= end:
                     return name
             return ""
