@@ -1,0 +1,1511 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>V-Stat</title>
+  <style>
+    :root {
+      --bg: #12030a;
+      --bg2: #1d0711;
+      --panel: rgba(255, 255, 255, 0.045);
+      --panel-strong: rgba(255, 255, 255, 0.07);
+      --line: rgba(255, 221, 168, 0.16);
+      --line-strong: rgba(255, 221, 168, 0.32);
+      --ink: #f7efe2;
+      --muted: #bfa8a0;
+      --gold: #e8b96a;
+      --gold-bright: #ffdf9e;
+      --wine: #8e1d3f;
+      --rose: #e88aa2;
+      --green: #67d99e;
+      --amber: #f0b35e;
+      --red: #f07373;
+      --radius: 22px;
+      --shadow: 0 24px 70px rgba(0, 0, 0, 0.38);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background:
+        radial-gradient(1100px 650px at 12% -8%, rgba(143, 29, 63, 0.45), transparent 62%),
+        radial-gradient(900px 600px at 100% 0%, rgba(232, 185, 106, 0.12), transparent 55%),
+        radial-gradient(900px 700px at 50% 110%, rgba(84, 12, 36, 0.55), transparent 60%),
+        linear-gradient(160deg, #15040c 0%, #1b0610 45%, #0f0207 100%);
+      background-attachment: fixed;
+    }
+
+    a { color: var(--gold-bright); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    button { font: inherit; }
+
+    .app {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 22px clamp(16px, 3vw, 42px) 48px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      flex-wrap: wrap;
+      padding: 12px 0 22px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 24px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 210px;
+    }
+
+    .brand img {
+      width: 54px;
+      height: 54px;
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 223, 158, 0.2);
+    }
+
+    .brand .title {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      line-height: 1;
+      color: var(--gold-bright);
+    }
+
+    .brand .subtitle {
+      margin-top: 5px;
+      font-size: 11px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      padding: 5px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.22);
+      margin-left: auto;
+    }
+
+    .tabs button {
+      border: 0;
+      cursor: pointer;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 13px;
+      letter-spacing: 0.03em;
+      transition: all 0.18s ease;
+    }
+
+    .tabs button:hover { color: var(--ink); }
+
+    .tabs button.active {
+      background: linear-gradient(135deg, rgba(232, 185, 106, 0.95), rgba(201, 137, 58, 0.95));
+      color: #2a0a15;
+      box-shadow: 0 8px 24px rgba(232, 185, 106, 0.24);
+    }
+
+    .conn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+      box-shadow: 0 0 0 4px rgba(191, 168, 160, 0.12);
+    }
+
+    .dot.live { background: var(--green); box-shadow: 0 0 0 4px rgba(103, 217, 158, 0.14), 0 0 14px rgba(103, 217, 158, 0.5); }
+    .dot.warn { background: var(--amber); box-shadow: 0 0 0 4px rgba(240, 179, 94, 0.14); }
+    .dot.bad { background: var(--red); box-shadow: 0 0 0 4px rgba(240, 115, 115, 0.14); }
+
+    .hero {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-weight: 700;
+      font-size: clamp(34px, 4.6vw, 54px);
+      letter-spacing: -0.5px;
+      line-height: 1.02;
+    }
+
+    .hero h1 .accent {
+      color: var(--gold-bright);
+      font-style: italic;
+    }
+
+    .hero p {
+      margin: 10px 0 0;
+      color: var(--muted);
+      max-width: 640px;
+      line-height: 1.55;
+      font-size: 14px;
+    }
+
+    .hero-meta {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(0, 0, 0, 0.18);
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .pill strong { color: var(--ink); font-weight: 600; }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+      align-items: start;
+    }
+
+    .card {
+      position: relative;
+      overflow: hidden;
+      border-radius: var(--radius);
+      border: 1px solid var(--line);
+      background:
+        linear-gradient(160deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.025) 60%),
+        rgba(18, 4, 10, 0.55);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(16px);
+    }
+
+    .node-card { padding: 22px; }
+
+    .node-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, var(--node-accent, var(--gold)), transparent);
+      opacity: 0.85;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .card-head h2 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 24px;
+      letter-spacing: 0.2px;
+    }
+
+    .card-head .eyebrow {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.18em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      padding: 7px 10px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+    }
+
+    .status.live { color: #b5f5d3; background: rgba(103, 217, 158, 0.12); border-color: rgba(103, 217, 158, 0.28); }
+    .status.warn { color: #ffe0b0; background: rgba(240, 179, 94, 0.12); border-color: rgba(240, 179, 94, 0.28); }
+    .status.bad { color: #ffc2c2; background: rgba(240, 115, 115, 0.12); border-color: rgba(240, 115, 115, 0.28); }
+    .status.muted { color: var(--muted); background: rgba(255, 255, 255, 0.05); border-color: var(--line); }
+
+    .gauge-row {
+      display: grid;
+      grid-template-columns: 190px minmax(0, 1fr);
+      gap: 16px;
+      align-items: center;
+      margin: 8px 0 16px;
+    }
+
+    .gauge-wrap {
+      position: relative;
+      width: 190px;
+      height: 190px;
+      margin: 0 auto;
+    }
+
+    .gauge-wrap svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+
+    .gauge-track { fill: none; stroke: rgba(255, 255, 255, 0.08); stroke-width: 12; }
+    .gauge-arc {
+      fill: none;
+      stroke: url(#gauge-grad);
+      stroke-width: 12;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .gauge-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .gauge-value {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      line-height: 1;
+    }
+
+    .gauge-label {
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.17em;
+      text-transform: uppercase;
+    }
+
+    .gauge-delta {
+      margin-top: 9px;
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 16px;
+    }
+
+    .gauge-delta.up { color: var(--green); }
+    .gauge-delta.down { color: var(--rose); }
+
+    .stat-stack {
+      display: grid;
+      gap: 10px;
+    }
+
+    .stat {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 13px;
+      border-radius: 15px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(0, 0, 0, 0.18);
+    }
+
+    .stat-icon {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border-radius: 11px;
+      background: rgba(232, 185, 106, 0.1);
+      color: var(--gold-bright);
+      flex: 0 0 auto;
+    }
+
+    .stat-icon svg { width: 18px; height: 18px; }
+
+    .stat .k {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+    }
+
+    .stat .v {
+      margin-top: 2px;
+      font-size: 20px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat .v small { font-size: 12px; color: var(--muted); font-weight: 500; margin-left: 2px; }
+
+    .charts {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin: 16px 0;
+    }
+
+    .mini-chart {
+      padding: 12px 13px 10px;
+      border-radius: 15px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(0, 0, 0, 0.18);
+    }
+
+    .mini-chart .chart-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 6px;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+    }
+
+    .mini-chart .chart-head strong { color: var(--ink); font-size: 12px; letter-spacing: 0; text-transform: none; }
+
+    .mini-chart svg { display: block; width: 100%; height: 72px; overflow: visible; }
+
+    .chart-line {
+      fill: none;
+      stroke: var(--node-accent, var(--gold));
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      vector-effect: non-scaling-stroke;
+    }
+
+    .chart-area {
+      fill: var(--node-accent, var(--gold));
+      opacity: 0.12;
+    }
+
+    .chart-empty {
+      fill: var(--muted);
+      font-size: 11px;
+      font-family: inherit;
+    }
+
+    .health {
+      display: grid;
+      gap: 10px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .battery-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .battery-bar {
+      flex: 1;
+      height: 8px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .battery-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #c98a3c, var(--gold-bright));
+      transition: width 0.6s ease, background 0.3s ease;
+    }
+
+    .battery-fill.good { background: linear-gradient(90deg, #2f9d6b, var(--green)); }
+    .battery-fill.low { background: linear-gradient(90deg, #b84a4a, var(--red)); }
+
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 12px;
+      flex-wrap: wrap;
+    }
+
+    .meta-row strong { color: var(--ink); font-weight: 600; }
+
+    .gateway-bar {
+      margin-top: 20px;
+      padding: 16px 20px;
+      border-radius: 18px;
+      border: 1px solid var(--line);
+      background: rgba(0, 0, 0, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .gateway-bar .gw-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .gateway-bar .gw-meta { display: flex; gap: 18px; flex-wrap: wrap; }
+    .gateway-bar .gw-meta span strong { color: var(--ink); }
+
+    .section {
+      margin-bottom: 18px;
+      padding: 22px 24px;
+    }
+
+    .section h2 {
+      margin: 0 0 10px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 25px;
+    }
+
+    .section h3 {
+      margin: 22px 0 8px;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--gold-bright);
+    }
+
+    .section p, .section li { color: #ddd0c3; line-height: 1.62; font-size: 14px; }
+    .section p { margin: 8px 0; }
+    .section ol, .section ul { margin: 8px 0 12px; padding-left: 22px; }
+
+    .step {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .step-num {
+      width: 31px;
+      height: 31px;
+      flex: 0 0 auto;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, rgba(232, 185, 106, 0.95), rgba(201, 137, 58, 0.95));
+      color: #2a0a15;
+      font-weight: 800;
+      font-size: 13px;
+    }
+
+    .step h2 { margin: 0; font-size: 22px; }
+
+    code, pre {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    code {
+      background: rgba(0, 0, 0, 0.34);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 6px;
+      padding: 2px 5px;
+      font-size: 12.5px;
+      color: var(--gold-bright);
+    }
+
+    pre {
+      margin: 10px 0;
+      padding: 14px 16px;
+      border-radius: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(0, 0, 0, 0.36);
+      color: #f4e7d4;
+      font-size: 12.5px;
+      line-height: 1.55;
+      overflow-x: auto;
+    }
+
+    .callout {
+      margin: 12px 0;
+      padding: 12px 15px;
+      border-left: 3px solid var(--gold);
+      border-radius: 0 12px 12px 0;
+      background: rgba(232, 185, 106, 0.075);
+      color: #eadbc9;
+      font-size: 13.5px;
+      line-height: 1.55;
+    }
+
+    .table-wrap { overflow-x: auto; margin: 10px 0; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    th {
+      color: var(--gold-bright);
+      font-size: 11px;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+    }
+
+    td { color: #ddd0c3; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .live-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .live-box {
+      padding: 13px 15px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(0, 0, 0, 0.2);
+    }
+
+    .live-box .label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .live-box .value {
+      font-size: 21px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .live-box .sub { margin-top: 3px; font-size: 11px; color: var(--muted); }
+
+    .calc {
+      margin-top: 14px;
+      padding: 16px;
+      border-radius: 16px;
+      border: 1px solid rgba(232, 185, 106, 0.24);
+      background: rgba(232, 185, 106, 0.055);
+    }
+
+    .calc-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .calc label {
+      display: grid;
+      gap: 5px;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.11em;
+      color: var(--muted);
+    }
+
+    .calc input {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(0, 0, 0, 0.35);
+      color: var(--ink);
+      font-size: 13px;
+      outline: none;
+    }
+
+    .calc input:focus { border-color: var(--gold); }
+
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+
+    .btn {
+      cursor: pointer;
+      border: 1px solid var(--line-strong);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      transition: all 0.16s ease;
+    }
+
+    .btn:hover { background: rgba(232, 185, 106, 0.14); border-color: var(--gold); }
+
+    .btn.primary {
+      background: linear-gradient(135deg, rgba(232, 185, 106, 0.95), rgba(201, 137, 58, 0.95));
+      color: #2a0a15;
+      border-color: transparent;
+    }
+
+    .result-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .result-card {
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.26);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .result-card .label { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+    .result-card .value { margin-top: 4px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--gold-bright); }
+
+    .link-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+    .link-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(0, 0, 0, 0.18);
+      color: var(--gold-bright);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .link-chip:hover { text-decoration: none; border-color: var(--gold); background: rgba(232, 185, 106, 0.1); }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      place-items: center;
+      background: rgba(10, 2, 6, 0.82);
+      backdrop-filter: blur(10px);
+      padding: 24px;
+    }
+
+    .overlay.show { display: grid; }
+
+    .overlay-card {
+      max-width: 460px;
+      padding: 28px;
+      border-radius: 22px;
+      border: 1px solid var(--line);
+      background: #1c0711;
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+
+    .overlay-card h2 { margin: 0 0 8px; font-family: Georgia, serif; }
+    .overlay-card p { color: var(--muted); line-height: 1.55; font-size: 14px; }
+
+    .subtle { color: var(--muted); font-size: 12px; }
+
+    .fade-in { animation: fadeIn 0.45s ease both; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 980px) {
+      .cards-grid, .grid-2, .live-grid { grid-template-columns: 1fr; }
+      .calc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .result-grid { grid-template-columns: 1fr; }
+      .tabs { order: 3; margin-left: 0; width: 100%; justify-content: center; }
+    }
+
+    @media (max-width: 560px) {
+      .gauge-row { grid-template-columns: 1fr; }
+      .charts { grid-template-columns: 1fr; }
+      .calc-grid { grid-template-columns: 1fr; }
+      .brand .title { font-size: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <img src="/api/vstat/icon.png" alt="V-Stat" />
+        <div>
+          <div class="title">V-Stat</div>
+          <div class="subtitle">Cellar Telemetry</div>
+        </div>
+      </div>
+      <nav class="tabs" aria-label="V-Stat views">
+        <button type="button" data-view="cellar" id="tab-cellar">Cellar</button>
+        <button type="button" data-view="config" id="tab-config">Setup &amp; Calibration</button>
+      </nav>
+      <div class="conn">
+        <span class="dot" id="conn-dot"></span>
+        <span id="conn-text">Connecting...</span>
+      </div>
+    </header>
+    <main id="main"></main>
+  </div>
+
+  <div class="overlay" id="auth-overlay">
+    <div class="overlay-card">
+      <h2>Open inside Home Assistant</h2>
+      <p>V-Stat needs your Home Assistant session to load live sensor data. Open this panel from the Home Assistant sidebar.</p>
+    </div>
+  </div>
+
+  <script>
+    const NODES = [
+      { id: "v_stat_node_1", label: "Cellar 1", name: "V-Stat Node 1", accent: "#e8b96a" },
+      { id: "v_stat_node_2", label: "Cellar 2", name: "V-Stat Node 2", accent: "#e88aa2" }
+    ];
+
+    const GATEWAY_ENTITIES = [
+      "sensor.dads_house_v_stat_gateway_last_update",
+      "sensor.dads_house_v_stat_gateway_last_update_2",
+      "sensor.dads_house_v_stat_gateway_gateway_mac"
+    ];
+
+    const SG_MIN = 0.985;
+    const SG_MAX = 1.120;
+    const POLL_MS = 5000;
+    const HISTORY_HOURS = 24;
+
+    const S = {
+      view: "cellar",
+      states: {},
+      history: {},
+      historyLoaded: false,
+      lastRefresh: null
+    };
+
+    function allEntities() {
+      const list = [...GATEWAY_ENTITIES];
+      for (const n of NODES) {
+        for (const suffix of ["specific_gravity", "tilt", "wine_temperature", "battery", "battery_voltage", "last_update"]) {
+          list.push(`sensor.${n.id}_${suffix}`);
+        }
+      }
+      return list;
+    }
+
+    function getToken() {
+      try {
+        const direct = localStorage.getItem("hassTokens");
+        if (direct) {
+          const parsed = JSON.parse(direct);
+          if (parsed && parsed.access_token) return parsed.access_token;
+        }
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          const raw = localStorage.getItem(key);
+          if (!raw || !raw.startsWith("{")) continue;
+          try {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed.access_token === "string") return parsed.access_token;
+          } catch (_) {}
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    function authHeaders() {
+      const token = getToken();
+      return token ? { Authorization: `Bearer ${token}` } : {};
+    }
+
+    function toNumber(stateObj) {
+      if (!stateObj) return null;
+      const raw = String(stateObj.state);
+      if (["unknown", "unavailable", "nan", "None", ""].includes(raw)) return null;
+      const n = Number(raw);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    function toTimestamp(stateObj) {
+      if (!stateObj) return null;
+      const raw = stateObj.state;
+      if (!raw || raw === "unknown" || raw === "unavailable") return null;
+      const d = new Date(raw);
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+
+    function rel(date) {
+      if (!date) return "waiting for data";
+      const sec = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000));
+      if (sec < 5) return "just now";
+      if (sec < 60) return `${sec}s ago`;
+      const min = Math.floor(sec / 60);
+      if (min < 60) return `${min}m ago`;
+      const hr = Math.floor(min / 60);
+      if (hr < 24) return `${hr}h ago`;
+      return `${Math.floor(hr / 24)}d ago`;
+    }
+
+    function fmt(value, decimals, fallback = "\u2014") {
+      if (value === null || value === undefined || !Number.isFinite(value)) return fallback;
+      return value.toFixed(decimals);
+    }
+
+    function statusFor(lastUpdate) {
+      if (!lastUpdate) return { cls: "muted", text: "No data" };
+      const age = (Date.now() - lastUpdate.getTime()) / 1000;
+      if (age < 150) return { cls: "live", text: "Live" };
+      if (age < 900) return { cls: "warn", text: "Stale" };
+      return { cls: "bad", text: "Offline" };
+    }
+
+    function escapeHtml(input) {
+      return String(input).replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[ch]));
+    }
+
+    async function fetchStates() {
+      if (!getToken()) {
+        document.getElementById("auth-overlay").classList.add("show");
+        document.getElementById("conn-text").textContent = "Not signed in";
+        document.getElementById("conn-dot").className = "dot bad";
+        return;
+      }
+      const lists = await Promise.all(allEntities().map(async (entityId) => {
+        try {
+          const res = await fetch(`/api/states/${encodeURIComponent(entityId)}`, {
+            headers: authHeaders(),
+            cache: "no-store"
+          });
+          if (!res.ok) return [entityId, null];
+          return [entityId, await res.json()];
+        } catch (_) {
+          return [entityId, null];
+        }
+      }));
+      const next = {};
+      for (const [entityId, obj] of lists) next[entityId] = obj;
+      S.states = next;
+      S.lastRefresh = new Date();
+      const any = Object.values(next).some(Boolean);
+      document.getElementById("conn-dot").className = `dot ${any ? "live" : "bad"}`;
+      document.getElementById("conn-text").textContent = any ? "Connected to HA" : "Waiting for entities";
+    }
+
+    async function fetchHistory() {
+      if (!getToken()) return;
+      const entities = [];
+      for (const n of NODES) {
+        entities.push(`sensor.${n.id}_specific_gravity`, `sensor.${n.id}_tilt`, `sensor.${n.id}_wine_temperature`);
+      }
+      const end = new Date();
+      const start = new Date(end.getTime() - HISTORY_HOURS * 3600 * 1000);
+      const url = `/api/history/period/${encodeURIComponent(start.toISOString())}?filter_entity_id=${encodeURIComponent(entities.join(","))}&end_time=${encodeURIComponent(end.toISOString())}&minimal_response&no_attributes`;
+      try {
+        const res = await fetch(url, { headers: authHeaders(), cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        const hist = {};
+        if (Array.isArray(data)) {
+          for (const series of data) {
+            if (!Array.isArray(series) || !series.length) continue;
+            let entityId = series[0].entity_id || null;
+            const points = [];
+            for (const item of series) {
+              if (item.entity_id) entityId = item.entity_id;
+              const value = Number(item.state);
+              const ts = new Date(item.last_changed || item.last_updated || item.t || 0).getTime();
+              if (entityId && Number.isFinite(value) && Number.isFinite(ts)) points.push([ts, value]);
+            }
+            if (entityId && points.length) hist[entityId] = downsample(points, 260);
+          }
+        }
+        S.history = hist;
+        S.historyLoaded = true;
+      } catch (_) {}
+    }
+
+    function downsample(points, maxPoints) {
+      if (points.length <= maxPoints) return points;
+      const step = points.length / maxPoints;
+      const out = [];
+      for (let i = 0; i < maxPoints; i++) {
+        out.push(points[Math.floor(i * step)]);
+      }
+      out.push(points[points.length - 1]);
+      return out;
+    }
+
+    function sparklinePath(points, width, height) {
+      if (!points || points.length < 2) return { line: "", area: "" };
+      const xs = points.map((p) => p[0]);
+      const ys = points.map((p) => p[1]);
+      let minX = Math.min(...xs), maxX = Math.max(...xs);
+      let minY = Math.min(...ys), maxY = Math.max(...ys);
+      if (maxX === minX) maxX = minX + 1;
+      if (maxY === minY) { maxY += 1; minY -= 1; }
+      const pad = 4;
+      const coords = points.map(([x, y]) => {
+        const px = pad + ((x - minX) / (maxX - minX)) * (width - pad * 2);
+        const py = height - pad - ((y - minY) / (maxY - minY)) * (height - pad * 2);
+        return [px, py];
+      });
+      const line = coords.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+      const area = `${line} L${coords[coords.length - 1][0].toFixed(1)},${height} L${coords[0][0].toFixed(1)},${height} Z`;
+      return { line, area };
+    }
+
+    function setSparkline(svg, points) {
+      if (!svg) return;
+      const line = svg.querySelector(".chart-line");
+      const area = svg.querySelector(".chart-area");
+      const empty = svg.querySelector(".chart-empty");
+      const path = sparklinePath(points, 320, 90);
+      if (!path.line) {
+        line.setAttribute("d", "");
+        area.setAttribute("d", "");
+        if (empty) empty.style.display = "";
+        return;
+      }
+      line.setAttribute("d", path.line);
+      area.setAttribute("d", path.area);
+      if (empty) empty.style.display = "none";
+    }
+
+    function nodeState(node, suffix) {
+      return S.states[`sensor.${node.id}_${suffix}`] || null;
+    }
+
+    function failureStatusClass(element, cls) {
+      element.className = `status ${cls}`;
+    }
+
+    function iconSvg(name) {
+      const icons = {
+        temp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V5a2 2 0 0 0-4 0v9.76a4 4 0 1 0 4 0Z"/><line x1="12" y1="9" x2="12" y2="16"/></svg>',
+        tilt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M5 16 19 6"/><path d="M9 16a4 4 0 0 1 4-4"/></svg>',
+        clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+        flask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3"/><path d="M8.5 15h7"/></svg>'
+      };
+      return icons[name] || "";
+    }
+
+    function cellarCard(node) {
+      return `
+        <article class="card node-card fade-in" id="card-${node.id}" style="--node-accent: ${node.accent}">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow">${escapeHtml(node.name)}</div>
+              <h2>${escapeHtml(node.label)}</h2>
+            </div>
+            <span class="status muted" id="${node.id}-status">No data</span>
+          </div>
+
+          <div class="gauge-row">
+            <div class="gauge-wrap">
+              <svg viewBox="0 0 220 220" aria-hidden="true">
+                <defs>
+                  <linearGradient id="gauge-grad-${node.id}" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="${node.accent}"/>
+                    <stop offset="1" stop-color="#ffdf9e"/>
+                  </linearGradient>
+                </defs>
+                <circle class="gauge-track" cx="110" cy="110" r="92"/>
+                <circle class="gauge-arc" id="${node.id}-gauge" cx="110" cy="110" r="92" stroke="url(#gauge-grad-${node.id})" stroke-dasharray="578.05" stroke-dashoffset="578.05"/>
+              </svg>
+              <div class="gauge-center">
+                <div class="gauge-value" id="${node.id}-sg">\u2014</div>
+                <div class="gauge-label">Specific Gravity</div>
+                <div class="gauge-delta" id="${node.id}-sg-delta"></div>
+              </div>
+            </div>
+
+            <div class="stat-stack">
+              <div class="stat">
+                <div class="stat-icon">${iconSvg("tilt")}</div>
+                <div>
+                  <div class="k">Tilt</div>
+                  <div class="v"><span id="${node.id}-tilt">\u2014</span><small>\u00b0</small></div>
+                </div>
+              </div>
+              <div class="stat">
+                <div class="stat-icon">${iconSvg("temp")}</div>
+                <div>
+                  <div class="k">Wine temperature</div>
+                  <div class="v"><span id="${node.id}-temp">\u2014</span><small>\u00b0C</small></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="charts">
+            <div class="mini-chart">
+              <div class="chart-head"><span>Gravity</span><strong id="${node.id}-sg-mini">\u2014</strong></div>
+              <svg viewBox="0 0 320 90" preserveAspectRatio="none" aria-hidden="true">
+                <path class="chart-area" id="${node.id}-sg-area" d=""></path>
+                <path class="chart-line" id="${node.id}-sg-line" d=""></path>
+                <text class="chart-empty" x="160" y="48" text-anchor="middle">Waiting for history</text>
+              </svg>
+            </div>
+            <div class="mini-chart">
+              <div class="chart-head"><span>Temperature</span><strong id="${node.id}-temp-mini">\u2014</strong></div>
+              <svg viewBox="0 0 320 90" preserveAspectRatio="none" aria-hidden="true">
+                <path class="chart-area" id="${node.id}-temp-area" d=""></path>
+                <path class="chart-line" id="${node.id}-temp-line" d=""></path>
+                <text class="chart-empty" x="160" y="48" text-anchor="middle">Waiting for history</text>
+              </svg>
+            </div>
+          </div>
+
+          <div class="health">
+            <div class="battery-row">
+              <span class="k subtle">Battery</span>
+              <div class="battery-bar"><div class="battery-fill" id="${node.id}-battery-bar"></div></div>
+              <strong id="${node.id}-battery">\u2014</strong>
+            </div>
+            <div class="meta-row">
+              <span>Voltage <strong id="${node.id}-voltage">\u2014</strong></span>
+              <span>Last update <strong id="${node.id}-last-update">waiting for data</strong></span>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderCellar() {
+      const main = document.getElementById("main");
+      main.innerHTML = `
+        <section class="hero fade-in">
+          <div>
+            <h1>Cellar <span class="accent">Telemetry</span></h1>
+            <p>Live specific gravity, tilt, temperature, and battery health from your floating hydrometers. Data refreshes every few seconds from Home Assistant.</p>
+          </div>
+          <div class="hero-meta">
+            <span class="pill"><span class="dot live"></span><strong>ESP-NOW</strong> secure link</span>
+            <span class="pill">Updated <strong id="hero-refresh">\u2014</strong></span>
+          </div>
+        </section>
+        <section class="cards-grid">
+          ${NODES.map(cellarCard).join("")}
+        </section>
+        <footer class="gateway-bar fade-in">
+          <div class="gw-title"><span class="dot live" id="gw-dot"></span>V-Stat Gateway</div>
+          <div class="gw-meta">
+            <span>Last check-in <strong id="gw-last-update">\u2014</strong></span>
+            <span>MAC <strong id="gw-mac">\u2014</strong></span>
+            <span>Nodes <strong>2</strong></span>
+          </div>
+        </footer>
+      `;
+      updateCellar();
+    }
+
+    function updateCellar() {
+      if (S.view !== "cellar") return;
+      const refreshEl = document.getElementById("hero-refresh");
+      if (refreshEl) refreshEl.textContent = S.lastRefresh ? rel(S.lastRefresh) : "\u2014";
+
+      for (const node of NODES) {
+        const sg = toNumber(nodeState(node, "specific_gravity"));
+        const tilt = toNumber(nodeState(node, "tilt"));
+        const temp = toNumber(nodeState(node, "wine_temperature"));
+        const batt = toNumber(nodeState(node, "battery"));
+        const volts = toNumber(nodeState(node, "battery_voltage"));
+        const lastUpdate = toTimestamp(nodeState(node, "last_update"));
+
+        const status = statusFor(lastUpdate);
+        const statusEl = document.getElementById(`${node.id}-status`);
+        if (statusEl) {
+          statusEl.textContent = status.text;
+          statusEl.className = `status ${status.cls}`;
+        }
+
+        const sgEl = document.getElementById(`${node.id}-sg`);
+        if (sgEl) sgEl.textContent = fmt(sg, 4);
+        const ring = document.getElementById(`${node.id}-gauge`);
+        if (ring) {
+          const circumference = 578.05;
+          const frac = sg === null ? 0 : Math.max(0, Math.min(1, (sg - SG_MIN) / (SG_MAX - SG_MIN)));
+          ring.style.strokeDashoffset = String(circumference * (1 - frac));
+        }
+
+        const deltaEl = document.getElementById(`${node.id}-sg-delta`);
+        if (deltaEl) {
+          const hist = S.history[`sensor.${node.id}_specific_gravity`] || [];
+          if (hist.length >= 2) {
+            const diff = hist[hist.length - 1][1] - hist[0][1];
+            if (Number.isFinite(diff)) {
+              deltaEl.textContent = `${diff >= 0 ? "+" : ""}${diff.toFixed(3)} / 24h`;
+              deltaEl.className = `gauge-delta ${diff < 0 ? "down" : diff > 0 ? "up" : ""}`;
+            }
+          } else {
+            deltaEl.textContent = "";
+          }
+        }
+
+        const tiltEl = document.getElementById(`${node.id}-tilt`);
+        if (tiltEl) tiltEl.textContent = fmt(tilt, 1);
+        const tempEl = document.getElementById(`${node.id}-temp`);
+        if (tempEl) tempEl.textContent = fmt(temp, 1);
+
+        const sgMini = document.getElementById(`${node.id}-sg-mini`);
+        if (sgMini) sgMini.textContent = sg === null ? "\u2014" : fmt(sg, 4);
+        const tempMini = document.getElementById(`${node.id}-temp-mini`);
+        if (tempMini) tempMini.textContent = temp === null ? "\u2014" : `${fmt(temp, 1)}\u00b0C`;
+
+        setSparkline(document.getElementById(`${node.id}-sg-line`)?.closest("svg"), S.history[`sensor.${node.id}_specific_gravity`]);
+        setSparkline(document.getElementById(`${node.id}-temp-line`)?.closest("svg"), S.history[`sensor.${node.id}_wine_temperature`]);
+
+        const battEl = document.getElementById(`${node.id}-battery`);
+        const battBar = document.getElementById(`${node.id}-battery-bar`);
+        if (battEl && battBar) {
+          if (batt === null || batt < 0 || batt > 100) {
+            battEl.textContent = "\u2014";
+            battBar.style.width = "0%";
+            battBar.className = "battery-fill";
+          } else {
+            battEl.textContent = `${Math.round(batt)}%`;
+            battBar.style.width = `${Math.max(0, Math.min(100, batt))}%`;
+            battBar.className = `battery-fill ${batt < 20 ? "low" : batt >= 50 ? "good" : ""}`;
+          }
+        }
+        const voltsEl = document.getElementById(`${node.id}-voltage`);
+        if (voltsEl) voltsEl.textContent = volts === null ? "\u2014" : `${volts.toFixed(2)} V`;
+        const lastEl = document.getElementById(`${node.id}-last-update`);
+        if (lastEl) lastEl.textContent = rel(lastUpdate);
+      }
+
+      const gwDates = GATEWAY_ENTITIES.slice(0, 2).map((id) => toTimestamp(S.states[id])).filter(Boolean);
+      const gwLast = gwDates.length ? new Date(Math.max(...gwDates.map((d) => d.getTime()))) : null;
+      const gwLastEl = document.getElementById("gw-last-update");
+      if (gwLastEl) gwLastEl.textContent = rel(gwLast);
+      const gwDot = document.getElementById("gw-dot");
+      if (gwDot) {
+        const age = gwLast ? (Date.now() - gwLast.getTime()) / 1000 : Infinity;
+        gwDot.className = `dot ${age < 90 ? "live" : age < 600 ? "warn" : "bad"}`;
+      }
+      const gwMacEl = document.getElementById("gw-mac");
+      const gwMac = S.states["sensor.dads_house_v_stat_gateway_gateway_mac"];
+      if (gwMacEl) gwMacEl.textContent = gwMac && gwMac.state && gwMac.state !== "unknown" ? gwMac.state : "\u2014";
+    }
+
+    function renderConfig() {
+      const main = document.getElementById("main");
+      main.innerHTML = `
+        <section class="hero fade-in">
+          <div>
+            <h1>Setup &amp; <span class="accent">Calibration</span></h1>
+            <p>Everything needed to wire, provision, and calibrate the V-Stat hydrometers and gateway.</p>
+          </div>
+          <div class="hero-meta">
+            <button class="btn" type="button" id="back-to-cellar">Back to Cellar</button>
+          </div>
+        </section>
+
+        <section class="card section fade-in">
+          <div class="step"><div class="step-num">1</div><h2>Install the Home Assistant integration</h2></div>
+          <ol>
+            <li>HACS → Integrations → ⋮ → <strong>Custom repositories</strong></li>
+            <li>Add <code>https://github.com/dyl10s/v-stat</code> as type <strong>Integration</strong></li>
+            <li>Install <strong>V-Stat</strong> and restart Home Assistant.</li>
+            <li><strong>Settings → Devices &amp; Services → Add Integration → V-Stat</strong></li>
+          </ol>
+          <div class="callout">The gateway is discovered on the local network via mDNS and configured automatically. No reflash is required when switching to a new Home Assistant instance on the same LAN.</div>
+        </section>
+
+        <section class="card section fade-in">
+          <div class="step"><div class="step-num">2</div><h2>Wi-Fi provisioning</h2></div>
+          <p>The gateway is always-on and needs a 2.4 GHz Wi-Fi network.</p>
+          <ol>
+            <li>If the gateway cannot join the configured network, connect a phone to its fallback AP:<br>
+              SSID <code>V-Stat Gateway Fallback</code> · password <code>vstat2121</code></li>
+            <li>Complete the captive portal with the local 2.4 GHz Wi-Fi credentials.</li>
+            <li>Pin the 2.4 GHz network to <strong>channel 6</strong> to match <code>espnow_channel: 6</code> on the nodes.</li>
+          </ol>
+          <div class="callout">The gateway MAC is fixed to the hardware, so nodes continue working when the gateway moves to a new Wi-Fi network.</div>
+        </section>
+
+        <section class="card section fade-in">
+          <div class="step"><div class="step-num">3</div><h2>Add a hydrometer node</h2></div>
+          <ol>
+            <li>Copy <code>vstat-node.yaml</code> to a new file (see <code>vstat-node-2.yaml</code>).</li>
+            <li>Give it a unique identity in the substitutions:</li>
+          </ol>
+          <pre>substitutions:
+  node_name: vstat-node-3
+  friendly_name: V-Stat Node 3
+  gateway_mac: "98:88:E0:71:14:C8"
+  espnow_channel: 6</pre>
+          <ol start="3">
+            <li>Flash the node over USB. It is deep-sleep / ESP-NOW only; it does not need Wi-Fi or OTA.</li>
+            <li>On its first wake the gateway discovers it automatically and Home Assistant creates a new <strong>V-Stat Node</strong> device.</li>
+          </ol>
+        </section>
+
+        <section class="card section fade-in">
+          <div class="step"><div class="step-num">4</div><h2>Wire the sensors</h2></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Signal</th><th>ESP32-S3 pin</th><th>Notes</th></tr></thead>
+              <tbody>
+                <tr><td>LSM6DS3 SDA</td><td>GPIO8</td><td>I²C address <code>0x6A</code> (tie SA0 to GND if exposed)</td></tr>
+                <tr><td>LSM6DS3 SCL</td><td>GPIO9</td><td>Most breakouts include I²C pull-ups</td></tr>
+                <tr><td>DS18B20 DQ</td><td>GPIO5</td><td>Waterproof 3-wire probe; <strong>4.7 kΩ pull-up DQ → 3V3 required</strong></td></tr>
+                <tr><td>Battery divider</td><td>GPIO1</td><td>2×100 kΩ B+ → GND, 100 nF GPIO1 → GND</td></tr>
+                <tr><td>Battery +/−</td><td>B+/B−</td><td>18650 Li-ion; TP4054 charges from USB-C</td></tr>
+                <tr><td>USB-C 5V</td><td>5V/GND</td><td>Charge and flash; unplug battery before USB flashing</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout">Avoid strapping pins GPIO3/GPIO45/GPIO46 and the on-board LED on GPIO48. Until the divider is wired, battery readings can float and show a negative percentage like <code>-374%</code>.</div>
+          <div class="link-row">
+            <a class="link-chip" href="https://github.com/dyl10s/v-stat/blob/main/docs/wiring.png" target="_blank" rel="noreferrer">Wiring diagram</a>
+          </div>
+        </section>
+
+        <section class="card section fade-in">
+          <div class="step"><div class="step-num">5</div><h2>Calibrate tilt → Specific Gravity</h2></div>
+          <p>The gateway converts measured tilt into SG with a linear calibration stored in <code>vstat-gateway.yaml</code>:</p>
+          <pre>SG = sg_offset + sg_scale × (tilt - tilt_ref)</pre>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Parameter</th><th>Current</th><th>Meaning</th></tr></thead>
+              <tbody>
+                <tr><td><code>sg_offset</code></td><td>1.000</td><td>Reference SG at the reference tilt</td></tr>
+                <tr><td><code>sg_scale</code></td><td>0.0</td><td>SG change per degree of tilt</td></tr>
+                <tr><td><code>tilt_ref</code></td><td>0.0</td><td>Tilt at the reference solution</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Procedure</h3>
+          <ol>
+            <li>Float the hydrometer in a reference solution of known SG (distilled water ≈ 1.000 or a confirmed dry wine sample).</li>
+            <li>Read the live <strong>Tilt</strong> for that node from this page.</li>
+            <li>Repeat with a second reference solution of a different known SG.</li>
+            <li>Use the calculator below to compute the three calibration values.</li>
+            <li>Update the substitutions in <code>vstat-gateway.yaml</code> and upload via OTA:</li>
+          </ol>
+          <pre>esphome upload vstat-gateway.yaml --device &lt;gateway-ip&gt;</pre>
+
+          <div class="calc">
+            <strong>Calibration calculator</strong>
+            <div class="calc-grid">
+              <label>Reference SG 1 <input id="calc-sg1" type="number" step="0.001" value="1.000" /></label>
+              <label>Tilt 1 (°) <input id="calc-t1" type="number" step="0.1" /></label>
+              <label>Reference SG 2 <input id="calc-sg2" type="number" step="0.001" value="1.030" /></label>
+              <label>Tilt 2 (°) <input id="calc-t2" type="number" step="0.1" /></label>
+            </div>
+            <div class="btn-row">
+              <button class="btn" type="button" id="use-node1-tilt1">Use Node 1 live tilt as Tilt 1</button>
+              <button class="btn" type="button" id="use-node2-tilt1">Use Node 2 live tilt as Tilt 1</button>
+              <button class="btn" type="button" id="use-node1-tilt2">Use Node 1 live tilt as Tilt 2</button>
+              <button class="btn" type="button" id="use-node2-tilt2">Use Node 2 live tilt as Tilt 2</button>
+            </div>
+            <div class="result-grid">
+              <div class="result-card"><div class="label">sg_offset</div><div class="value" id="calc-out-offset">1.000</div></div>
+              <div class="result-card"><div class="label">tilt_ref</div><div class="value" id="calc-out-tiltref">—</div></div>
+              <div class="result-card"><div class="label">sg_scale</div><div class="value" id="calc-out-scale">—</div></div>
+            </div>
+            <pre id="calc-yaml">Enter both reference points to generate the calibration YAML.</pre>
+          </div>
+          <div class="callout">Calibration is currently shared by all nodes. If different hydrometers need independent calibration, per-node calibration can be added.</div>
+        </section>
+
+        <section class="card section fade-in">
+          <div class="step"><div class="step-num">6</div><h2>Verify everything</h2></div>
+          <ul>
+            <li><strong>Gateway:</strong> the V-Stat Gateway device shows a <code>Last Update</code> timestamp every 30 seconds, even with no node data.</li>
+            <li><strong>Node:</strong> each node gets a <code>Last Update</code>, battery, voltage, tilt, wine temperature, and specific gravity entity.</li>
+            <li><strong>No node readings?</strong> Confirm the node is powered, the gateway MAC matches, and the 2.4 GHz channel matches <code>espnow_channel</code>.</li>
+            <li><strong>No tilt?</strong> Check LSM6DS3 wiring and I²C address <code>0x6A</code>.</li>
+            <li><strong>No wine temperature?</strong> Check DS18B20 DQ on GPIO5 and the 4.7 kΩ pull-up.</li>
+          </ul>
+        </section>
+
+        <section class="card section fade-in">
+          <div class="step"><div class="step-num">7</div><h2>Live readings — calibration helper</h2></div>
+          <div class="live-grid">
+            <div class="live-box">
+              <div class="label">Node 1 · Tilt</div>
+              <div class="value" id="live-n1-tilt">\u2014</div>
+              <div class="sub">SG <span id="live-n1-sg">\u2014</span> · updated <span id="live-n1-updated">\u2014</span></div>
+            </div>
+            <div class="live-box">
+              <div class="label">Node 2 · Tilt</div>
+              <div class="value" id="live-n2-tilt">\u2014</div>
+              <div class="sub">SG <span id="live-n2-sg">\u2014</span> · updated <span id="live-n2-updated">\u2014</span></div>
+            </div>
+          </div>
+          <div class="link-row">
+            <a class="link-chip" href="https://github.com/dyl10s/v-stat/blob/main/vstat-gateway.yaml" target="_blank" rel="noreferrer">Gateway config</a>
+            <a class="link-chip" href="https://github.com/dyl10s/v-stat/blob/main/vstat-node.yaml" target="_blank" rel="noreferrer">Node 1 config</a>
+            <a class="link-chip" href="https://github.com/dyl10s/v-stat/blob/main/vstat-node-2.yaml" target="_blank" rel="noreferrer">Node 2 config</a>
+            <a class="link-chip" href="https://github.com/dyl10s/v-stat/releases" target="_blank" rel="noreferrer">Releases</a>
+          </div>
+        </section>
+      `;
+
+      document.getElementById("back-to-cellar").addEventListener("click", () => setView("cellar"));
+      document.querySelectorAll("#main .calc input").forEach((input) => {
+        input.addEventListener("input", updateCalc);
+      });
+      document.getElementById("use-node1-tilt1").addEventListener("click", () => useLiveTilt(0, "calc-t1"));
+      document.getElementById("use-node2-tilt1").addEventListener("click", () => useLiveTilt(1, "calc-t1"));
+      document.getElementById("use-node1-tilt2").addEventListener("click", () => useLiveTilt(0, "calc-t2"));
+      document.getElementById("use-node2-tilt2").addEventListener("click", () => useLiveTilt(1, "calc-t2"));
+      updateConfigLive();
+      updateCalc();
+    }
+
+    function useLiveTilt(nodeIndex, inputId) {
+      const node = NODES[nodeIndex];
+      const tilt = toNumber(nodeState(node, "tilt"));
+      if (tilt === null) {
+        const input = document.getElementById(inputId);
+        if (input) input.value = "";
+        return;
+      }
+      const input = document.getElementById(inputId);
+      if (input) {
+        input.value = tilt.toFixed(1);
+        updateCalc();
+      }
+    }
+
+    function updateCalc() {
+      const sg1 = Number(document.getElementById("calc-sg1")?.value);
+      const t1 = Number(document.getElementById("calc-t1")?.value);
+      const sg2 = Number(document.getElementById("calc-sg2")?.value);
+      const t2 = Number(document.getElementById("calc-t2")?.value);
+      const outOffset = document.getElementById("calc-out-offset");
+      const outTiltRef = document.getElementById("calc-out-tiltref");
+      const outScale = document.getElementById("calc-out-scale");
+      const outYaml = document.getElementById("calc-yaml");
+      if (!outOffset || !outTiltRef || !outScale || !outYaml) return;
+
+      if (![sg1, t1, sg2, t2].every(Number.isFinite) || t2 === t1) {
+        outOffset.textContent = Number.isFinite(sg1) ? sg1.toFixed(3) : "\u2014";
+        outTiltRef.textContent = Number.isFinite(t1) ? t1.toFixed(1) : "\u2014";
+        outScale.textContent = "\u2014";
+        outYaml.textContent = t2 === t1 && Number.isFinite(t1)
+          ? "Reference tilts must be different to compute a scale."
+          : "Enter both reference points to generate the calibration YAML.";
+        return;
+      }
+      const scale = (sg2 - sg1) / (t2 - t1);
+      outOffset.textContent = sg1.toFixed(3);
+      outTiltRef.textContent = t1.toFixed(1);
+      outScale.textContent = scale.toFixed(6);
+      outYaml.textContent = `substitutions:\n  sg_offset: ${sg1.toFixed(3)}\n  sg_scale: ${scale.toFixed(6)}\n  tilt_ref: ${t1.toFixed(1)}`;
+    }
+
+    function updateConfigLive() {
+      if (S.view !== "config") return;
+      NODES.forEach((node, index) => {
+        const num = index + 1;
+        const tilt = toNumber(nodeState(node, "tilt"));
+        const sg = toNumber(nodeState(node, "specific_gravity"));
+        const updated = toTimestamp(nodeState(node, "last_update"));
+        const tiltEl = document.getElementById(`live-n${num}-tilt`);
+        if (tiltEl) tiltEl.textContent = tilt === null ? "\u2014" : `${tilt.toFixed(1)}\u00b0`;
+        const sgEl = document.getElementById(`live-n${num}-sg`);
+        if (sgEl) sgEl.textContent = sg === null ? "\u2014" : sg.toFixed(4);
+        const upEl = document.getElementById(`live-n${num}-updated`);
+        if (upEl) upEl.textContent = rel(updated);
+      });
+    }
+
+    function updateCurrentView() {
+      if (S.view === "cellar") updateCellar();
+      else updateConfigLive();
+    }
+
+    function setView(view, push = true) {
+      S.view = view === "config" ? "config" : "cellar";
+      document.getElementById("tab-cellar").classList.toggle("active", S.view === "cellar");
+      document.getElementById("tab-config").classList.toggle("active", S.view === "config");
+      if (push) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("view", S.view);
+        window.history.replaceState({}, "", url.toString());
+      }
+      if (S.view === "cellar") renderCellar();
+      else renderConfig();
+    }
+
+    async function refresh() {
+      await fetchStates();
+      updateCurrentView();
+    }
+
+    async function refreshHistory() {
+      await fetchHistory();
+      if (S.view === "cellar") updateCellar();
+    }
+
+    document.getElementById("tab-cellar").addEventListener("click", () => setView("cellar"));
+    document.getElementById("tab-config").addEventListener("click", () => setView("config"));
+
+    const params = new URLSearchParams(window.location.search);
+    setView(params.get("view") || "cellar", false);
+    refresh();
+    refreshHistory();
+    setInterval(refresh, POLL_MS);
+    setInterval(refreshHistory, 60000);
+    setInterval(() => {
+      if (S.view === "cellar") updateCellar();
+      else updateConfigLive();
+    }, 1000);
+  </script>
+</body>
+</html>

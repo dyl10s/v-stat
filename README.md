@@ -23,6 +23,11 @@
 
 The gateway is configured automatically over the local network. If it is on a new Wi-Fi network, join its fallback AP `V-Stat Gateway Fallback` and use the captive portal to provision Wi-Fi.
 
+After setup, two custom web panels appear in the Home Assistant sidebar:
+
+- **V-Stat** — live cellar dashboard for all hydrometer nodes (gravity, tilt, temperature, battery, history charts).
+- **V-Stat Setup** — installation, wiring, and SG calibration guide with a live calibration calculator.
+
 ### Manual
 
 Copy `custom_components/vstat` into your Home Assistant `config/custom_components/` directory and restart.
