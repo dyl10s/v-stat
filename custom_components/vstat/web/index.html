@@ -1133,7 +1133,7 @@
     const DETAIL_METRICS = [
       { id: "specific_gravity", label: "Specific Gravity", decimals: 4, unit: "", subKey: "sg" },
       { id: "tilt", label: "Tilt", decimals: 2, unit: "\u00b0", subKey: "tilt" },
-      { id: "wine_temperature", label: "Wine Temperature", decimals: 1, unit: "\u00b0C", subKey: "temp" },
+      { id: "wine_temperature", label: "Wine Temperature", decimals: 1, unit: "\u00b0F", subKey: "temp", convert: (v) => v * 9 / 5 + 32 },
       { id: "battery", label: "Battery", decimals: 0, unit: "%", subKey: "batt" },
       { id: "battery_voltage", label: "Battery Voltage", decimals: 2, unit: "V", subKey: "volt" }
     ];
@@ -1592,7 +1592,7 @@
                 <div class="stat-icon">${iconSvg("temp")}</div>
                 <div>
                   <div class="k">Wine temperature</div>
-                  <div class="v"><span id="${node.id}-temp">\u2014</span><small>\u00b0C</small></div>
+                  <div class="v"><span id="${node.id}-temp">\u2014</span><small>\u00b0F</small></div>
                 </div>
               </div>
             </div>
@@ -1752,12 +1752,12 @@
         const tiltEl = document.getElementById(`${node.id}-tilt`);
         if (tiltEl) tiltEl.textContent = fmt(tilt, 1);
         const tempEl = document.getElementById(`${node.id}-temp`);
-        if (tempEl) tempEl.textContent = fmt(temp, 1);
+        if (tempEl) tempEl.textContent = fmt(temp === null ? null : temp * 9 / 5 + 32, 1);
 
         const sgMini = document.getElementById(`${node.id}-sg-mini`);
         if (sgMini) sgMini.textContent = sg === null ? "\u2014" : fmt(sg, 4);
         const tempMini = document.getElementById(`${node.id}-temp-mini`);
-        if (tempMini) tempMini.textContent = temp === null ? "\u2014" : `${fmt(temp, 1)}\u00b0C`;
+        if (tempMini) tempMini.textContent = temp === null ? "\u2014" : `${fmt(temp * 9 / 5 + 32, 1)}\u00b0F`;
 
         setSparkline(document.getElementById(`${node.id}-sg-line`)?.closest("svg"), S.history[`sensor.${node.id}_specific_gravity`]);
         setSparkline(document.getElementById(`${node.id}-temp-line`)?.closest("svg"), S.history[`sensor.${node.id}_wine_temperature`]);
@@ -1924,7 +1924,7 @@
             <div class="result-card advanced-metric"><div class="label">Brix</div><div class="value" id="adv-brix">\u2014</div><div class="sub">Estimated sugar content</div></div>
             <div class="result-card advanced-metric"><div class="label">Potential ABV</div><div class="value" id="adv-potential-abv">\u2014</div><div class="sub">Remaining from current SG</div></div>
             <div class="result-card advanced-metric"><div class="label">Gravity Points</div><div class="value" id="adv-points">\u2014</div><div class="sub">(SG \u2212 1) \u00d7 1000</div></div>
-            <div class="result-card advanced-metric"><div class="label">Temperature</div><div class="value" id="adv-temp-f">\u2014</div><div class="sub">Wine temperature in \u00b0F</div></div>
+            <div class="result-card advanced-metric"><div class="label">Temperature</div><div class="value" id="adv-temp-f">\u2014</div><div class="sub">Wine probe (\u00b0F)</div></div>
             <div class="result-card advanced-metric"><div class="label">SG Drop / Day</div><div class="value" id="adv-sg-rate">\u2014</div><div class="sub">From selected history</div></div>
             <div class="result-card advanced-metric"><div class="label">Brix Drop / Day</div><div class="value" id="adv-brix-rate">\u2014</div><div class="sub">From selected history</div></div>
             <div class="result-card advanced-metric"><div class="label">Apparent Attenuation</div><div class="value" id="adv-attenuation">\u2014</div><div class="sub">Needs starting gravity</div></div>
@@ -1960,7 +1960,7 @@
           </div>
           <div class="data-table-wrap">
             <table id="detail-table">
-              <thead><tr><th>Time</th><th>SG</th><th>Tilt</th><th>Temp</th><th>Battery</th><th>Voltage</th></tr></thead>
+              <thead><tr><th>Time</th><th>SG</th><th>Tilt</th><th>Temp \u00b0F</th><th>Battery</th><th>Voltage</th></tr></thead>
               <tbody id="detail-table-body"></tbody>
             </table>
           </div>
@@ -2417,7 +2417,7 @@
       };
       setText("detail-live-sg", fmt(sg, 4));
       setText("detail-live-tilt", tilt === null ? "\u2014" : `${tilt.toFixed(1)}\u00b0`);
-      setText("detail-live-temp", temp === null ? "\u2014" : `${temp.toFixed(1)}\u00b0C`);
+      setText("detail-live-temp", temp === null ? "\u2014" : `${(temp * 9 / 5 + 32).toFixed(1)}\u00b0F`);
       setText("detail-live-batt", batt === null || batt < 0 || batt > 100 ? "\u2014" : `${Math.round(batt)}%`);
       setText("detail-live-volt", volts === null ? "\u2014" : `${volts.toFixed(2)} V`);
       setText("detail-live-updated", rel(lastUpdate));
@@ -2718,7 +2718,7 @@
           <td>${new Date(row.latest).toLocaleString()}</td>
           <td>${fmtCell(row.sg, 4)}</td>
           <td>${fmtCell(row.tilt, 2)}</td>
-          <td>${fmtCell(row.temp, 2)}</td>
+          <td>${row.temp === undefined || !Number.isFinite(row.temp) ? "\u2014" : (row.temp * 9 / 5 + 32).toFixed(1)}</td>
           <td>${fmtCell(row.batt, 0)}</td>
           <td>${fmtCell(row.volt, 2)}</td>
         </tr>`;
@@ -2771,7 +2771,8 @@
         return;
       }
 
-      const data = downsample(points, 700);
+      const convert = metric.convert || ((value) => value);
+      const data = downsample(points.map(([ts, value]) => [ts, convert(value)]), 700);
       const W = 800, H = 280, padX = 16, padTop = 16, padBottom = 16;
       const xs = data.map((p) => p[0]);
       const ys = data.map((p) => p[1]);
