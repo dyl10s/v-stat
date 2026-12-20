@@ -1,0 +1,133 @@
+substitutions:
+  node_name: vstat-node-1
+  friendly_name: V-Stat Node 1
+  # Node transmits on this channel. The gateway inherits its Wi-Fi AP channel,
+  # so pin your AP to the same channel (1, 6 or 11).
+  espnow_channel: 6
+  # MAC of the gateway ESP32 (the device running vstat-gateway.yaml).
+  gateway_mac: "98:88:E0:71:14:C8"
+  # Deep-sleep timing. Report period is roughly awake_time + sleep_time.
+  awake_time: 5s
+  sleep_time: 55s
+  # ESP32-S3 Super Mini (HW-747) pins.
+  i2c_sda: GPIO8
+  i2c_scl: GPIO9
+  dallas_pin: GPIO5
+  # Battery sense: 2x100k divider from B+ to GND, midpoint to GPIO1.
+  batt_adc_pin: GPIO1
+
+esphome:
+  name: ${node_name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+  hardware_uart: USB_SERIAL_JTAG
+
+i2c:
+  sda: ${i2c_sda}
+  scl: ${i2c_scl}
+  frequency: 400kHz
+
+one_wire:
+  - platform: gpio
+    pin: ${dallas_pin}
+
+espnow:
+  id: espnow_bus
+  channel: ${espnow_channel}
+  peers:
+    - ${gateway_mac}
+
+packet_transport:
+  - platform: espnow
+    id: transport
+    espnow_id: espnow_bus
+    peer_address: ${gateway_mac}
+    encryption: !secret espnow_key
+    # While awake, broadcast all sensors every second so at least one packet
+    # gets through before deep sleep.
+    update_interval: 1s
+    sensors:
+      - accel_x
+      - accel_y
+      - accel_z
+      - wine_temp
+      - batt_v
+      - batt_pct
+
+motion:
+  - platform: lsm6ds
+    id: imu
+    address: 0x6A
+    accelerometer_range: 2G
+    accelerometer_odr: 26HZ
+    gyroscope_odr: "OFF"
+    update_interval: 1s
+
+sensor:
+  # Mount the LSM6DS3 so its +Z axis runs along the pill's long axis.
+  # The gateway turns these into a tilt angle from vertical.
+  - platform: motion
+    type: acceleration_x
+    id: accel_x
+    internal: true
+  - platform: motion
+    type: acceleration_y
+    id: accel_y
+    internal: true
+  - platform: motion
+    type: acceleration_z
+    id: accel_z
+    internal: true
+
+  - platform: dallas_temp
+    id: wine_temp
+    internal: true
+    update_interval: 1s
+    resolution: 10
+
+  # Battery: 2x100k divider from B+ to GPIO1, 100nF from GPIO1 to GND.
+  - platform: adc
+    pin: ${batt_adc_pin}
+    id: batt_v
+    internal: true
+    attenuation: 12db
+    samples: 8
+    sampling_mode: avg
+    update_interval: 60s
+    filters:
+      - multiply: 2.0
+
+  - platform: copy
+    source_id: batt_v
+    id: batt_pct
+    internal: true
+    unit_of_measurement: "%"
+    device_class: battery
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      # Rough Li-ion curve clipped to the board's usable range; the BAT60
+      # diode plus LDO mean the S3 browns out well before the cell is empty.
+      - calibrate_linear:
+          method: exact
+          datapoints:
+            - 3.60 -> 0
+            - 3.70 -> 15
+            - 3.80 -> 45
+            - 3.90 -> 62
+            - 4.00 -> 78
+            - 4.10 -> 90
+            - 4.20 -> 100
+
+deep_sleep:
+  run_duration: ${awake_time}
+  sleep_duration: ${sleep_time}

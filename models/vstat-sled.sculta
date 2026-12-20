@@ -1,0 +1,78 @@
+units("mm")
+
+cap_r = 21.3 / 2
+cap_h = 15.2
+rail_w = 4.0
+rail_h = 20.5
+rail_z0 = 15.2
+rail_len = 130.0
+rail_top = rail_z0 + rail_len
+
+batt_z0 = 4.0
+batt_z1 = 74.0
+batt_len = batt_z1 - batt_z0
+wall_ro = 10.25
+wall_ri = 9.75
+cap_recess_r = 9.5
+
+probe_z0 = 78.0
+probe_len = 70.0
+sleeve_z0 = 80.0
+
+esp_z0 = 80.0
+esp_len = 24.0
+esp_w = 18.4
+imu_z0 = 120.0
+imu_len = 19.0
+imu_w = 14.0
+pocket_depth = 2.2
+tab_len = 4.0
+
+_cap = cyl(cap_r, cap_h, segs=96, z0=0)
+_cap_recess = cyl(cap_recess_r, cap_h - batt_z0 + 0.6, segs=96, z0=batt_z0)
+_rail = box(rail_w, rail_h, rail_len + 0.2, z0=rail_z0 - 0.2)
+_win_len = batt_z1 - rail_z0
+_win = box(20, 19.0, _win_len, z0=rail_z0)
+_ring = pipe(wall_ro, wall_ri, _win_len, segs=96, z0=rail_z0)
+_clip = box(40, 40, _win_len + 20, at=(-1.5 + 20, 0, rail_z0 + _win_len / 2))
+_wall = _ring | cut(_clip)
+
+_stop_len = 1.5
+_stop = cyl(wall_ro, _stop_len, segs=96, z0=batt_z1)
+_stop_clip = box(40, 40, 20, at=(-1.5 - 20, 0, batt_z1 + _stop_len / 2))
+_stop_d = _stop | intersect(_stop_clip)
+
+_probe_boss = cyl(4.2, rail_top - sleeve_z0, segs=48, at=(-5.5, 0, 0), z0=sleeve_z0)
+_probe_bore = cyl(3.1, probe_len + 2.0, segs=48, at=(-5.5, 0, 0), z0=sleeve_z0 - 0.5)
+_rail_hole = cyl(1.6, rail_w, segs=32, axis=x, at=(0, 0, 77.0))
+
+_esp_pocket = box(pocket_depth + 0.4, esp_w, esp_len, at=(2.0 - pocket_depth + (pocket_depth + 0.4) / 2, 0, esp_z0 + esp_len / 2))
+_imu_pocket = box(pocket_depth + 0.4, imu_w, imu_len, at=(2.0 - pocket_depth + (pocket_depth + 0.4) / 2, 0, imu_z0 + imu_len / 2))
+
+_esp_tabs = box(0.5, 0.6, tab_len, at=[
+  (1.75, 9.2, esp_z0 + 3.0),
+  (1.75, -9.2, esp_z0 + 3.0),
+  (1.75, 9.2, esp_z0 + esp_len - 3.0),
+  (1.75, -9.2, esp_z0 + esp_len - 3.0)
+])
+_imu_tabs = box(0.5, 0.6, tab_len, at=[
+  (1.75, 6.8, imu_z0 + 3.0),
+  (1.75, -6.8, imu_z0 + 3.0),
+  (1.75, 6.8, imu_z0 + imu_len - 3.0),
+  (1.75, -6.8, imu_z0 + imu_len - 3.0)
+])
+
+sled = _cap
+  | cut(_cap_recess)
+  | add(_rail)
+  | cut(_win)
+  | add(_wall)
+  | add(_stop_d)
+  | add(_probe_boss)
+  | cut(_probe_bore)
+  | cut(_rail_hole)
+  | cut(_esp_pocket)
+  | cut(_imu_pocket)
+  | add(_esp_tabs)
+  | add(_imu_tabs)
+  | mat("petg_grey", color=(0.56, 0.61, 0.67), metallic=0.0, roughness=0.42)

@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "V-Stat Gateway",
+        "description": "Add the V-Stat gateway. The gateway will be configured automatically over your local network."
+      }
+    },
+    "abort": {
+      "already_configured": "V-Stat is already configured."
+    }
+  }
+}
