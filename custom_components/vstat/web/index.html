@@ -2935,19 +2935,18 @@ views:
         </section>
 
         <section class="card section fade-in">
-          <div class="step"><div class="step-num">3</div><h2>Add a hydrometer node</h2></div>
+          <div class="step"><div class="step-num">3</div><h2>Flash a hydrometer node</h2></div>
+          <p>The hydrometer is an offline ESP32-S3 edge device running custom firmware in <code>firmware/node/</code>. It reads <code>espnow_key</code> from the repo-root <code>secrets.yaml</code> at build time.</p>
           <ol>
-            <li>Copy <code>vstat-node.yaml</code> to a new file (see <code>vstat-node-2.yaml</code>).</li>
-            <li>Give it a unique identity in the substitutions:</li>
+            <li>Hold BOOT while plugging the node in (or BOOT + RESET) so it stays in the bootloader.</li>
+            <li>Build and flash from the repo root:</li>
           </ol>
-          <pre>substitutions:
-  node_name: vstat-node-3
-  friendly_name: V-Stat Node 3
-  gateway_mac: "98:88:E0:71:14:C8"
-  espnow_channel: 6</pre>
+          <pre>pio run -d firmware/node -e vstat-node-1 -t upload --upload-port /dev/ttyACM0
+# Hydrometer 2:
+pio run -d firmware/node -e vstat-node-2 -t upload --upload-port /dev/ttyACM0</pre>
           <ol start="3">
-            <li>Flash the node over USB. It is deep-sleep / ESP-NOW only; it does not need Wi-Fi or OTA.</li>
-            <li>On its first wake the gateway discovers it automatically and Home Assistant creates a new <strong>V-Stat Node</strong> device.</li>
+            <li>Each PlatformIO env sets the unique node name; the firmware wakes every ~10 minutes, samples sensors, sends one encrypted ESP-NOW packet, and deep-sleeps.</li>
+            <li>On its first wake the gateway discovers it automatically and Home Assistant creates/updates the <strong>V-Stat Node</strong> device.</li>
           </ol>
         </section>
 

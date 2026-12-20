@@ -21,3 +21,6 @@ __pycache__/
 *.swp
 .DS_Store
 Thumbs.db
+
+# PlatformIO node build secrets
+firmware/node/include/secrets.h

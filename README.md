@@ -8,9 +8,18 @@
 
 ## Components
 
-- **Node** (`vstat-node.yaml`) — deep-sleep ESP32-S3 measuring tilt, wine temperature, and battery voltage, sent over encrypted ESP-NOW.
-- **Gateway** (`vstat-gateway.yaml`) — always-on ESP32-C6 receiving any number of nodes and relaying readings to Home Assistant.
+- **Node** (`firmware/node/`) — custom PlatformIO C++ firmware for the offline ESP32-S3 edge hydrometer: samples tilt, wine temperature, and battery, sends one encrypted ESP-NOW packet, powers down the IMU, and deep-sleeps for ~10 minutes.
+- **Gateway** (`vstat-gateway.yaml`) — always-on ESP32-C6 ESPHome device receiving any number of nodes and relaying readings to Home Assistant.
 - **Home Assistant integration** (`custom_components/vstat`) — local-push integration that dynamically creates a device per node, with a gateway Last Update heartbeat.
+
+## Flash a hydrometer node
+
+```bash
+# Build + flash Hydrometer 1 (or use -e vstat-node-2)
+pio run -d firmware/node -e vstat-node-1 -t upload --upload-port /dev/ttyACM0
+```
+
+`firmware/node` reads `espnow_key` from the repo-root `secrets.yaml` at build time and generates the ignored `include/secrets.h`. Nodes have no Wi-Fi/OTA; enter the bootloader by holding BOOT while plugging in (or BOOT + RESET).
 
 ## Install the integration
 

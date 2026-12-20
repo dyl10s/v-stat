@@ -54,20 +54,26 @@ To also stream logs after uploading:
 esphome run vstat-gateway.yaml --device /dev/ttyACM0
 ```
 
-The node uses the same port flow (S3 target):
+The hydrometer nodes are **custom PlatformIO firmware** (`firmware/node/`), not
+ESPHome. They have no Wi-Fi/OTA and flash over USB only:
 
 ```bash
-esphome upload vstat-node.yaml --device /dev/ttyACM0
+pio run -d firmware/node -e vstat-node-1 -t upload --upload-port /dev/ttyACM0
+# or -e vstat-node-2 for Hydrometer 2
 ```
+
+The build script reads `espnow_key` from the repo-root `secrets.yaml` and generates
+the ignored `firmware/node/include/secrets.h`. If the board deep-sleeps and drops
+off USB, hold BOOT while plugging in (or BOOT + RESET) to stay in the bootloader.
 
 ## Configuration Notes
 
-- `vstat-node.yaml` has placeholder substitutions that must be set before deploying:
-  `gateway_mac` (get it from the gateway's `Gateway MAC` diagnostic sensor) and any
-  pin/timing changes.
+- Node firmware samples LSM6DS3 (low-power mode, then powers it down), DS18B20, and
+  battery, sends one encrypted ESP-NOW packet in the gateway's packet_transport
+  format, and deep-sleeps for 600s.
+- Pump/entry: node `NODE_NAME` comes from the PlatformIO env (`vstat-node-1`, `vstat-node-2`).
 - The gateway auto-learns the node's MAC over ESP-NOW (`auto_add_peer: true`).
-- ESP-NOW requires both boards on the same 2.4 GHz channel; pin the AP to the
-  node's `espnow_channel` (default 6).
-- `sg_offset`, `sg_scale`, and `tilt_ref` in `vstat-gateway.yaml` are placeholder
-  calibration values (`sg_scale: 0.0` currently makes SG constant).
+- ESP-NOW requires both boards on the same 2.4 GHz channel; pin the AP to channel 6.
+- SG calibration (`sg_offset`, `sg_scale`, `tilt_ref`) is now dynamic per hydrometer
+  in Home Assistant via `number.v_stat_node_X_*` entities; no reflash needed.
 - `secrets.yaml` is gitignored; see `secrets.example.yaml` for the required keys.
