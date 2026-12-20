@@ -15,7 +15,7 @@ from aiohttp import web
 from zeroconf import ServiceStateChange
 from zeroconf.asyncio import AsyncServiceBrowser
 
-from homeassistant.components import frontend, http, webhook, zeroconf as ha_zeroconf
+from homeassistant.components import http, webhook, zeroconf as ha_zeroconf
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import device_registry as dr
@@ -52,12 +52,7 @@ BASE_DIR = Path(__file__).parent
 WEB_DIR = BASE_DIR / "web"
 BRAND_DIR = BASE_DIR / "brand"
 WEB_INDEX_HTML = (WEB_DIR / "index.html").read_text(encoding="utf-8")
-PANEL_JS = (WEB_DIR / "panel.js").read_text(encoding="utf-8")
 ICON_PNG = (BRAND_DIR / "icon.png").read_bytes()
-
-PANELS = (
-    ("vstat-setup", "V-Stat Setup", "mdi:cog", "vstat-config-panel"),
-)
 
 
 class VStatWebView(http.HomeAssistantView):
@@ -67,15 +62,6 @@ class VStatWebView(http.HomeAssistantView):
 
     async def get(self, request: web.Request) -> web.Response:
         return web.Response(text=WEB_INDEX_HTML, content_type="text/html")
-
-
-class VStatPanelJsView(http.HomeAssistantView):
-    url = "/api/vstat/panel.js"
-    name = "api:vstat:panel"
-    requires_auth = False
-
-    async def get(self, request: web.Request) -> web.Response:
-        return web.Response(text=PANEL_JS, content_type="application/javascript")
 
 
 class VStatIconView(http.HomeAssistantView):
@@ -217,29 +203,6 @@ def _register_batch_services(hass: HomeAssistant, manager: BatchManager) -> None
     )
 
 
-def _register_panels(hass: HomeAssistant) -> None:
-    for url_path, title, icon, element in PANELS:
-        panel_config = {
-            "_panel_custom": {
-                "name": element,
-                "embed_iframe": False,
-                "trust_external": False,
-                "handle_safe_area": True,
-                "module_url": "/api/vstat/panel.js",
-            }
-        }
-        frontend.async_register_built_in_panel(
-            hass,
-            component_name="custom",
-            sidebar_title=title,
-            sidebar_icon=icon,
-            frontend_url_path=url_path,
-            config=panel_config,
-            require_admin=False,
-            update=frontend.async_panel_exists(hass, url_path),
-        )
-
-
 def _local_ip() -> str | None:
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -313,11 +276,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         domain_data["_services_registered"] = True
     if "_views" not in domain_data:
         hass.http.register_view(VStatWebView())
-        hass.http.register_view(VStatPanelJsView())
         hass.http.register_view(VStatIconView())
         hass.http.register_view(VStatBatchesView(hass))
         domain_data["_views"] = True
-    _register_panels(hass)
 
     runtime = {
         RUNTIME_ENTITIES: {},
@@ -408,8 +369,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             browser = runtime.get(RUNTIME_ZC_BROWSER)
             if browser is not None:
                 browser.async_cancel()
-        for url_path, _, _, _ in PANELS:
-            frontend.async_remove_panel(hass, url_path, warn_if_unknown=False)
         webhook.async_unregister(hass, entry.data[CONF_WEBHOOK_ID])
     return unload_ok
 

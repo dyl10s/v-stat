@@ -23,10 +23,14 @@
 
 The gateway is configured automatically over the local network. If it is on a new Wi-Fi network, join its fallback AP `V-Stat Gateway Fallback` and use the captive portal to provision Wi-Fi.
 
-After setup, two custom web panels appear in the Home Assistant sidebar:
+After setup, create a dashboard for the V-Stat web UI:
 
-- **V-Stat** — live fermentation dashboard for all hydrometer nodes, with per-node details pages, full-range historical charts/tables, starting-gravity (OG) entry for ABV, and CSV export over selectable time ranges.
-- **V-Stat Setup** — installation, wiring, and SG calibration guide with a live calibration calculator.
+1. Settings → Dashboards → **Add Dashboard** → **New dashboard from scratch**
+2. Title: `V-Stat`, URL: `vstat`, show in sidebar
+3. Edit dashboard → ⋮ → **Raw configuration editor** → paste the contents of [`docs/vstat-dashboard.yaml`](docs/vstat-dashboard.yaml) → Save
+4. Optionally set **V-Stat** as a user's default dashboard in Profile → Preferences
+
+The V-Stat web UI includes the live fermentation dashboard and a **Setup & Calibration** tab.
 
 ### Manual
 

@@ -2903,6 +2903,26 @@
         </section>
 
         <section class="card section fade-in">
+          <div class="step"><div class="step-num">1B</div><h2>Create the V-Stat dashboard</h2></div>
+          <ol>
+            <li>Settings → Dashboards → <strong>Add Dashboard</strong> → <strong>New dashboard from scratch</strong></li>
+            <li>Title <code>V-Stat</code>, URL <code>vstat</code>, show in sidebar</li>
+            <li>Edit dashboard → ⋮ → <strong>Raw configuration editor</strong>, replace with the YAML below, Save</li>
+          </ol>
+          <pre>title: V-Stat
+views:
+  - title: V-Stat
+    path: vstat
+    type: panel
+    cards:
+      - type: iframe
+        url: /api/vstat/web?view=cellar
+        hide_background: true
+        allow: fullscreen</pre>
+          <div class="callout">Set <strong>V-Stat</strong> as a default dashboard in Profile → Preferences. This Setup &amp; Calibration tab is part of the same V-Stat web UI.</div>
+        </section>
+
+        <section class="card section fade-in">
           <div class="step"><div class="step-num">2</div><h2>Wi-Fi provisioning</h2></div>
           <p>The gateway is always-on and needs a 2.4 GHz Wi-Fi network.</p>
           <ol>

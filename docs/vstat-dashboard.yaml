@@ -1,0 +1,10 @@
+title: V-Stat
+views:
+  - title: V-Stat
+    path: vstat
+    type: panel
+    cards:
+      - type: iframe
+        url: /api/vstat/web?view=cellar
+        hide_background: true
+        allow: fullscreen
