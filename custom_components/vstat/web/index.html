@@ -963,6 +963,15 @@
     .data-table-wrap th { position: sticky; top: 0; background: #1c0711; z-index: 1; }
     .data-table-wrap td, .data-table-wrap th { padding: 9px 11px; font-variant-numeric: tabular-nums; }
 
+    .advanced-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .advanced-metric .sub { margin-top: 4px; color: var(--muted); font-size: 10px; line-height: 1.35; }
+    .advanced-metric .value { font-size: 19px; }
+
     .toast {
       position: fixed;
       left: 50%;
@@ -1039,6 +1048,7 @@
     @media (max-width: 980px) {
       .cards-grid, .grid-2, .live-grid, .detail-grid { grid-template-columns: 1fr; }
       .detail-live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .advanced-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .calc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .result-grid { grid-template-columns: 1fr; }
       .tabs { order: 3; margin-left: 0; width: 100%; justify-content: center; }
@@ -1051,6 +1061,7 @@
       .charts { grid-template-columns: 1fr; }
       .calc-grid { grid-template-columns: 1fr; }
       .detail-live-grid { grid-template-columns: 1fr; }
+      .advanced-grid { grid-template-columns: 1fr; }
       .og-result { grid-template-columns: 1fr; }
       .brand .title { font-size: 24px; }
       .detail-chart { height: 210px; }
@@ -1650,6 +1661,7 @@
           <p>Download all readings for both hydrometers over the selected time range as a CSV for analysis elsewhere.</p>
           <div class="btn-row">
             <button class="btn primary" type="button" id="export-all-csv">Download CSV</button>
+            <button class="btn" type="button" id="export-database">Download SQLite Database</button>
           </div>
         </section>
         <footer class="gateway-bar fade-in">
@@ -1670,6 +1682,8 @@
       renderExportRangeButtons();
       const exportBtn = document.getElementById("export-all-csv");
       if (exportBtn) exportBtn.addEventListener("click", exportAllCsv);
+      const dbBtn = document.getElementById("export-database");
+      if (dbBtn) dbBtn.addEventListener("click", exportDatabase);
       updateCellar();
     }
 
@@ -1901,6 +1915,23 @@
             </div>
             <div class="callout" style="margin-bottom:0">ABV estimate uses the standard homebrew approximation: <code>(OG − FG) × 131.25</code>.</div>
           </article>
+        </section>
+
+        <section class="card section fade-in">
+          <div class="step"><div class="step-num">A</div><h2>Advanced Analytics</h2></div>
+          <p>Derived winemaking metrics from your live readings and the selected history window. Approximations are for guidance, not lab analysis.</p>
+          <div class="advanced-grid">
+            <div class="result-card advanced-metric"><div class="label">Brix</div><div class="value" id="adv-brix">\u2014</div><div class="sub">Estimated sugar content</div></div>
+            <div class="result-card advanced-metric"><div class="label">Potential ABV</div><div class="value" id="adv-potential-abv">\u2014</div><div class="sub">Remaining from current SG</div></div>
+            <div class="result-card advanced-metric"><div class="label">Gravity Points</div><div class="value" id="adv-points">\u2014</div><div class="sub">(SG \u2212 1) \u00d7 1000</div></div>
+            <div class="result-card advanced-metric"><div class="label">Temperature</div><div class="value" id="adv-temp-f">\u2014</div><div class="sub">Wine temperature in \u00b0F</div></div>
+            <div class="result-card advanced-metric"><div class="label">SG Drop / Day</div><div class="value" id="adv-sg-rate">\u2014</div><div class="sub">From selected history</div></div>
+            <div class="result-card advanced-metric"><div class="label">Brix Drop / Day</div><div class="value" id="adv-brix-rate">\u2014</div><div class="sub">From selected history</div></div>
+            <div class="result-card advanced-metric"><div class="label">Apparent Attenuation</div><div class="value" id="adv-attenuation">\u2014</div><div class="sub">Needs starting gravity</div></div>
+            <div class="result-card advanced-metric"><div class="label">Est. ABV if Dry</div><div class="value" id="adv-final-abv">\u2014</div><div class="sub">Targets SG 0.990</div></div>
+            <div class="result-card advanced-metric"><div class="label">OG Brix</div><div class="value" id="adv-og-brix">\u2014</div><div class="sub">Brix at starting gravity</div></div>
+            <div class="result-card advanced-metric"><div class="label">Days in Batch</div><div class="value" id="adv-batch-days">\u2014</div><div class="sub">Active fermentation batch</div></div>
+          </div>
         </section>
 
         <section class="card section fade-in">
@@ -2401,6 +2432,7 @@
       }
       updateDetailAbv();
       updateDetailBatch();
+      updateAdvancedMetrics();
     }
 
     function updateDetailCalibrationValues() {
@@ -2510,6 +2542,64 @@
       }
     }
 
+    function brixFromSg(sg) {
+      if (sg === null || !Number.isFinite(sg)) return null;
+      return ((182.4601 * sg - 775.6821) * sg + 1262.7794) * sg - 669.5622;
+    }
+
+    function updateAdvancedMetrics() {
+      if (S.view !== "detail" || !S.detailNode) return;
+      const node = S.detailNode;
+      const sg = toNumber(nodeState(node, "specific_gravity"));
+      const temp = toNumber(nodeState(node, "wine_temperature"));
+      const og = toNumber(S.states[`number.${node.id}_starting_gravity`]);
+      const brix = brixFromSg(sg);
+      const setText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+      setText("adv-brix", brix === null ? "\u2014" : `${brix.toFixed(1)}\u00b0Bx`);
+      setText("adv-potential-abv", sg === null ? "\u2014" : `${Math.max(0, (sg - 1) * 131.25).toFixed(1)}%`);
+      setText("adv-points", sg === null ? "\u2014" : `${((sg - 1) * 1000).toFixed(0)} pts`);
+      setText("adv-temp-f", temp === null ? "\u2014" : `${(temp * 9 / 5 + 32).toFixed(1)}\u00b0F`);
+
+      const series = (S.detailHistory[`sensor.${node.id}_specific_gravity`] || []);
+      let sgRate = null;
+      let brixRate = null;
+      if (series.length >= 2) {
+        const [firstTs, firstSg] = series[0];
+        const [lastTs, lastSg] = series[series.length - 1];
+        const days = (lastTs - firstTs) / 86400000;
+        if (days > 0) {
+          sgRate = (lastSg - firstSg) / days;
+          const firstBrix = brixFromSg(firstSg);
+          const lastBrix = brixFromSg(lastSg);
+          if (firstBrix !== null && lastBrix !== null) brixRate = (lastBrix - firstBrix) / days;
+        }
+      }
+      setText("adv-sg-rate", sgRate === null ? "\u2014" : `${sgRate >= 0 ? "+" : ""}${sgRate.toFixed(4)}`);
+      setText("adv-brix-rate", brixRate === null ? "\u2014" : `${brixRate >= 0 ? "+" : ""}${brixRate.toFixed(2)}\u00b0Bx`);
+
+      if (og !== null && sg !== null && og > 1.0) {
+        const attenuation = ((og - sg) / (og - 1.0)) * 100;
+        setText("adv-attenuation", `${attenuation.toFixed(1)}%`);
+      } else {
+        setText("adv-attenuation", "\u2014");
+      }
+      setText("adv-final-abv", og === null ? "\u2014" : `${Math.max(0, (og - 0.990) * 131.25).toFixed(1)}%`);
+      const ogBrix = brixFromSg(og);
+      setText("adv-og-brix", ogBrix === null ? "\u2014" : `${ogBrix.toFixed(1)}\u00b0Bx`);
+
+      const { active } = nodeBatchInfo(node);
+      if (active && active.started_at) {
+        const ms = Date.now() - Date.parse(active.started_at);
+        const days = ms / 86400000;
+        setText("adv-batch-days", days < 1 ? `${(days * 24).toFixed(1)}h` : `${days.toFixed(1)}d`);
+      } else {
+        setText("adv-batch-days", "\u2014");
+      }
+    }
+
     function updateDetailAbv() {
       if (S.view !== "detail" || !S.detailNode) return;
       const node = S.detailNode;
@@ -2613,6 +2703,7 @@
         const active = DETAIL_RANGES.find((r) => r.hours === S.detailRangeHours);
         csvBtn.textContent = `Download CSV (${active ? active.label : S.detailRangeHours + "H"})`;
       }
+      updateAdvancedMetrics();
     }
 
     function renderDetailTable() {
@@ -2873,6 +2964,40 @@
           button.disabled = false;
           const active = DETAIL_RANGES.find((r) => r.hours === S.detailRangeHours);
           button.textContent = `Download CSV (${active ? active.label : S.detailRangeHours + "H"})`;
+        }
+      }
+    }
+
+    function downloadBlobFile(filename, blob) {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    async function exportDatabase() {
+      const button = document.getElementById("export-database");
+      if (button) {
+        button.disabled = true;
+        button.textContent = "Preparing database...";
+      }
+      try {
+        const res = await fetch("/api/vstat/database.sqlite3", { headers: authHeaders(), cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const stamp = new Date().toISOString().slice(0, 10);
+        downloadBlobFile(`vstat-${stamp}.sqlite3`, blob);
+        showToast("SQLite database downloaded");
+      } catch (_) {
+        showToast("Database download failed");
+      } finally {
+        if (button) {
+          button.disabled = false;
+          button.textContent = "Download SQLite Database";
         }
       }
     }

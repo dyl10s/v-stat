@@ -6,7 +6,9 @@ import json
 import math
 from datetime import datetime, timezone
 from pathlib import Path
+import os
 import sqlite3
+import tempfile
 import threading
 import time
 
@@ -154,6 +156,27 @@ class ReadingStore:
                             meta.get("state_class"),
                         ),
                     )
+
+    def snapshot_bytes(self) -> bytes:
+        with self._lock:
+            conn = self._conn
+            if conn is None:
+                return b""
+            fd, path = tempfile.mkstemp(suffix=".sqlite3", prefix="vstat-snapshot-")
+            os.close(fd)
+            try:
+                dest = sqlite3.connect(path)
+                try:
+                    conn.backup(dest)
+                finally:
+                    dest.close()
+                with open(path, "rb") as handle:
+                    return handle.read()
+            finally:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
 
     def export_history(
         self,

@@ -87,6 +87,26 @@ class VStatBatchesView(http.HomeAssistantView):
         return web.json_response(manager.snapshot() if manager else {"nodes": {}})
 
 
+class VStatDatabaseView(http.HomeAssistantView):
+    url = "/api/vstat/database.sqlite3"
+    name = "api:vstat:database"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._hass = hass
+
+    async def get(self, request: web.Request) -> web.Response:
+        store: ReadingStore | None = self._hass.data.get(DOMAIN, {}).get("_reading_store")
+        if store is None:
+            return web.Response(status=503, text="reading store unavailable")
+        data = await self._hass.async_add_executor_job(store.snapshot_bytes)
+        return web.Response(
+            body=data,
+            content_type="application/x-sqlite3",
+            headers={"Content-Disposition": 'attachment; filename="vstat.sqlite3"'},
+        )
+
+
 class VStatReadingsJsonView(http.HomeAssistantView):
     url = "/api/vstat/readings.json"
     name = "api:vstat:readings_json"
@@ -357,6 +377,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.http.register_view(VStatBatchesView(hass))
         hass.http.register_view(VStatReadingsCsvView(hass))
         hass.http.register_view(VStatReadingsJsonView(hass))
+        hass.http.register_view(VStatDatabaseView(hass))
         domain_data["_views"] = True
 
     runtime = {
