@@ -971,7 +971,61 @@
     }
     .advanced-metric[data-chart-metric] { cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease; }
     .advanced-metric[data-chart-metric]:hover { transform: translateY(-2px); border-color: var(--line-strong); }
+    .advanced-metric { position: relative; padding-right: 36px; }
     .advanced-metric .sub { margin-top: 4px; color: var(--muted); font-size: 10px; line-height: 1.35; }
+    .info-btn {
+      position: absolute;
+      top: 9px;
+      right: 9px;
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border-radius: 50%;
+      border: 1px solid var(--line-strong);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--muted);
+      font-family: Georgia, serif;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: all 0.15s ease;
+    }
+    .info-btn:hover { color: #2a0a15; background: var(--gold-bright); border-color: var(--gold-bright); }
+
+    .metric-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 95;
+      display: none;
+      place-items: center;
+      padding: 22px;
+      background: rgba(8, 1, 5, 0.78);
+      backdrop-filter: blur(9px);
+    }
+    .metric-modal.show { display: grid; }
+    .metric-modal-card {
+      width: min(620px, 100%);
+      max-height: min(82vh, 720px);
+      overflow: auto;
+      padding: 24px;
+      border-radius: 22px;
+      border: 1px solid var(--line-strong);
+      background: linear-gradient(160deg, #240916, #16040b 70%);
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6);
+    }
+    .metric-modal-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+    .metric-modal-icon { width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 11px; background: rgba(232, 185, 106, 0.14); color: var(--gold-bright); font-family: Georgia, serif; font-weight: 700; }
+    .metric-modal-head h2 { margin: 0; font-family: Georgia, serif; font-size: 25px; line-height: 1.15; }
+    .metric-modal-close { margin-left: auto; border: 0; background: transparent; color: var(--muted); font-size: 26px; line-height: 1; cursor: pointer; padding: 0 2px; }
+    .metric-modal-close:hover { color: var(--ink); }
+    .metric-modal-body h3 { margin: 18px 0 6px; color: var(--gold-bright); font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase; }
+    .metric-modal-body p, .metric-modal-body li { color: #ddd0c3; font-size: 13.5px; line-height: 1.6; }
+    .metric-modal-body p { margin: 6px 0; }
+    .metric-modal-body ul { margin: 6px 0; padding-left: 20px; }
+    .metric-modal-body pre { white-space: pre-wrap; }
     .advanced-metric .value { font-size: 19px; }
 
     .toast {
@@ -1101,6 +1155,16 @@
     <main id="main"></main>
   </div>
   <div class="toast" id="toast"></div>
+  <div class="metric-modal" id="metric-modal" aria-hidden="true">
+    <div class="metric-modal-card" role="dialog" aria-modal="true" aria-labelledby="metric-modal-title">
+      <div class="metric-modal-head">
+        <div class="metric-modal-icon">i</div>
+        <h2 id="metric-modal-title">Metric</h2>
+        <button class="metric-modal-close" type="button" id="metric-modal-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="metric-modal-body" id="metric-modal-body"></div>
+    </div>
+  </div>
 
   <div class="overlay" id="auth-overlay">
     <div class="overlay-card">
@@ -1228,6 +1292,93 @@
       }
       return null;
     }
+
+    const METRIC_INFO = {
+      specific_gravity: {
+        title: "Specific Gravity",
+        what: "The density of the wine relative to water, inferred from how far the floating hydrometer tilts from vertical.",
+        formula: "SG = sg_offset + sg_scale \u00d7 (tilt - tilt_ref)",
+        use: "As sugar turns into alcohol, SG falls from roughly 1.080-1.110 toward 0.990-0.996. A stable reading over 2-3 days is the usual sign fermentation is finished."
+      },
+      tilt: {
+        title: "Tilt",
+        what: "The angle of the hydrometer's long axis away from vertical, calculated from the gravity vector measured by the LSM6DS3 accelerometer.",
+        formula: "tilt = atan2(sqrt(ax\u00b2 + ay\u00b2), az) \u00d7 180 / \u03c0",
+        use: "Tilt is the raw input for gravity calibration. Bigger tilt changes usually mean the hydrometer is moving or hasn't settled; wait for a steady value before calibrating."
+      },
+      wine_temperature: {
+        title: "Wine Temperature",
+        what: "Temperature reported by the DS18B20 probe in the wine, converted to Fahrenheit.",
+        formula: "\u00b0F = \u00b0C \u00d7 9/5 + 32",
+        use: "Fermentation speed depends heavily on temperature. Reds often run warmer than whites. Keep changes gradual and compare against the yeast's recommended range."
+      },
+      battery: {
+        title: "Battery",
+        what: "Estimated 18650 charge percentage derived from the battery divider voltage.",
+        formula: "Piecewise Li-ion curve from 3.60 V (0%) to 4.20 V (100%)",
+        use: "Use it for recharge planning, not precise capacity. Negative or greater-than-100 values mean the divider is floating or not wired."
+      },
+      battery_voltage: {
+        title: "Battery Voltage",
+        what: "The 18650 voltage measured through a 2:1 divider on the ADC pin.",
+        formula: "Battery V = ADC pin voltage \u00d7 2",
+        use: "Above ~3.6 V is usable; the board browns out near the low end. A reading that barely changes with USB plugged in usually means the divider isn't connected."
+      },
+      brix: {
+        title: "Brix (\u00b0Bx)",
+        what: "An estimate of dissolved solids, mostly sugar, from specific gravity. It is the unit many winemakers use for ripeness and fermentation progress.",
+        formula: "\u00b0Bx \u2248 (((182.4601 \u00d7 SG - 775.6821) \u00d7 SG + 1262.7794) \u00d7 SG - 669.5622)",
+        use: "Compare the Brix drop between batches and to your refractometer. Once alcohol is present, the SG-to-Brix estimate drifts, so treat it as approximate."
+      },
+      potential_abv: {
+        title: "Potential ABV",
+        what: "The alcohol that could still be produced if all sugar remaining at the current SG fermented out.",
+        formula: "% = (SG - 1) \u00d7 131.25",
+        use: "This is what is left in the wine, not the total ABV. It should fall toward zero as fermentation completes. Total ABV uses your Starting Gravity."
+      },
+      gravity_points: {
+        title: "Gravity Points",
+        what: "Specific gravity expressed in the familiar brewer/winemaker 'points' format.",
+        formula: "points = (SG - 1) \u00d7 1000",
+        use: "1.090 = 90 points. It makes gravity drops easy to read: a move from 90 to 20 points is a 70-point drop."
+      },
+      sg_rate: {
+        title: "SG Drop / Day",
+        what: "The recent slope of specific gravity, in SG units per day, from a rolling 6-hour window.",
+        formula: "\u0394SG / \u0394days over ~6 hours",
+        use: "Negative means gravity is falling (fermenting). Near zero means it is slowing or done. Very noisy short-term rates settle down as more points arrive."
+      },
+      brix_rate: {
+        title: "Brix Drop / Day",
+        what: "The recent slope of estimated Brix, in degrees Brix per day, from a rolling 6-hour window.",
+        formula: "\u0394\u00b0Bx / \u0394days over ~6 hours",
+        use: "A visual sugar-consumption rate. It usually starts fast, peaks, then tapers off as fermentation winds down."
+      },
+      attenuation: {
+        title: "Apparent Attenuation",
+        what: "How much of the available gravity has been consumed, relative to your Starting Gravity.",
+        formula: "% = (OG - SG) / (OG - 1) \u00d7 100",
+        use: "It is 'apparent' because alcohol lowers SG more than the lost sugar raises it; values over 100% are possible on dry wine. Use it as a progress indicator, not a final alcohol number."
+      },
+      final_abv: {
+        title: "Est. ABV if Dry",
+        what: "A projection of final alcohol if the wine finishes at an SG of 0.990.",
+        formula: "% = (OG - 0.990) \u00d7 131.25",
+        use: "A planning number from your Starting Gravity, not a measurement. A stuck fermentation will finish lower; a sweet wine will finish higher."
+      },
+      og_brix: {
+        title: "OG Brix",
+        what: "The Brix equivalent of the Starting Gravity you entered.",
+        formula: "Same SG-to-Brix approximation, using OG",
+        use: "Useful for comparing must ripeness and potential alcohol between batches. If you change the OG, this and the ABV projections update."
+      },
+      batch_days: {
+        title: "Days in Batch",
+        what: "Elapsed time since the start of the selected batch (or the active batch when All History is selected).",
+        formula: "now / reading time - batch.started_at",
+        use: "Track fermentation age and compare rate metrics across equal time spans. Resuming a stopped batch keeps its original start time."
+      }
+    };
 
     function allEntities() {
       const list = [...GATEWAY_ENTITIES];
@@ -2006,6 +2157,20 @@
           renderDetailHistory();
           document.getElementById("history-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
         });
+        const metricId = tile.dataset.chartMetric;
+        const info = METRIC_INFO[metricId];
+        if (info && !tile.querySelector(".info-btn")) {
+          const infoButton = document.createElement("button");
+          infoButton.type = "button";
+          infoButton.className = "info-btn";
+          infoButton.textContent = "i";
+          infoButton.setAttribute("aria-label", `About ${info.title}`);
+          infoButton.addEventListener("click", (event) => {
+            event.stopPropagation();
+            showMetricInfo(metricId);
+          });
+          tile.appendChild(infoButton);
+        }
       });
       updateDetail();
       if (S.detailHistoryLoaded && S.detailHistoryKey === `${node.id}:${S.detailBatch}:${S.detailRangeHours}`) {
@@ -3158,7 +3323,7 @@ pio run -d firmware/node -e vstat-node-2 -t upload --upload-port /dev/ttyACM0</p
                 <tr><td>LSM6DS3 SDA</td><td>GPIO8</td><td>I²C address <code>0x6A</code> (tie SA0 to GND if exposed)</td></tr>
                 <tr><td>LSM6DS3 SCL</td><td>GPIO9</td><td>Most breakouts include I²C pull-ups</td></tr>
                 <tr><td>DS18B20 DQ</td><td>GPIO5</td><td>Waterproof 3-wire probe; <strong>4.7 kΩ pull-up DQ → 3V3 required</strong></td></tr>
-                <tr><td>Battery divider</td><td>GPIO1</td><td>2×100 kΩ B+ → GND, 100 nF GPIO1 → GND</td></tr>
+                <tr><td>Battery divider</td><td>GPIO1</td><td>2×100 kΩ B+ → GND</td></tr>
                 <tr><td>Battery +/−</td><td>B+/B−</td><td>18650 Li-ion; TP4054 charges from USB-C</td></tr>
                 <tr><td>USB-C 5V</td><td>5V/GND</td><td>Charge and flash; unplug battery before USB flashing</td></tr>
               </tbody>
@@ -3321,6 +3486,32 @@ pio run -d firmware/node -e vstat-node-2 -t upload --upload-port /dev/ttyACM0</p
       });
     }
 
+    function showMetricInfo(metricId) {
+      const info = METRIC_INFO[metricId];
+      const modal = document.getElementById("metric-modal");
+      const title = document.getElementById("metric-modal-title");
+      const body = document.getElementById("metric-modal-body");
+      if (!info || !modal || !title || !body) return;
+      title.textContent = info.title;
+      body.innerHTML = `
+        <h3>What it means</h3>
+        <p>${info.what}</p>
+        ${info.formula ? `<h3>How it is calculated</h3><pre>${info.formula}</pre>` : ""}
+        <h3>How to use it</h3>
+        <p>${info.use}</p>
+      `;
+      modal.classList.add("show");
+      modal.setAttribute("aria-hidden", "false");
+      document.getElementById("metric-modal-close")?.focus();
+    }
+
+    function hideMetricInfo() {
+      const modal = document.getElementById("metric-modal");
+      if (!modal) return;
+      modal.classList.remove("show");
+      modal.setAttribute("aria-hidden", "true");
+    }
+
     function updateCurrentView() {
       if (S.view === "cellar") updateCellar();
       else if (S.view === "detail") updateDetail();
@@ -3378,6 +3569,14 @@ pio run -d firmware/node -e vstat-node-2 -t upload --upload-port /dev/ttyACM0</p
     document.getElementById("tab-config").addEventListener("click", () => setView("config"));
 
     async function initApp() {
+      const modal = document.getElementById("metric-modal");
+      document.getElementById("metric-modal-close")?.addEventListener("click", hideMetricInfo);
+      modal?.addEventListener("click", (event) => {
+        if (event.target === modal) hideMetricInfo();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") hideMetricInfo();
+      });
       await resolveToken();
       const params = new URLSearchParams(window.location.search);
       setView(params.get("view") || "cellar", false, params.get("node"));
