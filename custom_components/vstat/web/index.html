@@ -1347,7 +1347,7 @@
       tilt: {
         title: "Tilt",
         what: "The angle of the hydrometer's long axis away from vertical, calculated from the gravity vector measured by the LSM6DS3 accelerometer.",
-        formula: "tilt = atan2(sqrt(ax\u00b2 + ay\u00b2), az) \u00d7 180 / \u03c0",
+        formula: "tilt = atan2(sqrt(ay\u00b2 + az\u00b2), ax) \u00d7 180 / \u03c0",
         use: "Tilt is the raw input for gravity calibration. Bigger tilt changes usually mean the hydrometer is moving or hasn't settled; wait for a steady value before calibrating."
       },
       wine_temperature: {
