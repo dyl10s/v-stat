@@ -3208,7 +3208,16 @@
       if (!svg || !wrap || !dot || !tip) return;
       const svgRect = svg.getBoundingClientRect();
       const wrapRect = wrap.getBoundingClientRect();
-      const ratio = Math.max(0, Math.min(1, (evt.clientX - svgRect.left) / svgRect.width));
+      const ctm = svg.getScreenCTM();
+      let svgX = ((evt.clientX - svgRect.left) / svgRect.width) * chart.W;
+      if (ctm) {
+        const pt = svg.createSVGPoint();
+        pt.x = evt.clientX;
+        pt.y = evt.clientY;
+        svgX = pt.matrixTransform(ctm.inverse()).x;
+      }
+      const plotWidth = chart.W - chart.padX * 2;
+      const ratio = Math.max(0, Math.min(1, (svgX - chart.padX) / plotWidth));
       const targetX = chart.minX + ratio * (chart.maxX - chart.minX);
       const points = chart.points;
       let lo = 0, hi = points.length - 1;
