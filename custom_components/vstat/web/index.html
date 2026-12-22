@@ -1510,6 +1510,14 @@
       return Number.isNaN(d.getTime()) ? null : d;
     }
 
+    function temperatureToF(stateObj) {
+      const value = toNumber(stateObj);
+      if (value === null) return null;
+      const unit = String(stateObj?.attributes?.unit_of_measurement || "").trim().toLowerCase();
+      if (unit.includes("f")) return value;
+      return C_TO_F(value);
+    }
+
     function rel(date) {
       if (!date) return "waiting for data";
       const sec = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000));
@@ -1920,7 +1928,7 @@
       for (const node of NODES) {
         const sg = toNumber(nodeState(node, "specific_gravity"));
         const tilt = toNumber(nodeState(node, "tilt"));
-        const temp = toNumber(nodeState(node, "wine_temperature"));
+        const temp = temperatureToF(nodeState(node, "wine_temperature"));
         const batt = toNumber(nodeState(node, "battery"));
         const volts = toNumber(nodeState(node, "battery_voltage"));
         const lastUpdate = toTimestamp(nodeState(node, "last_update"));
@@ -1958,12 +1966,12 @@
         const tiltEl = document.getElementById(`${node.id}-tilt`);
         if (tiltEl) tiltEl.textContent = fmt(tilt, 1);
         const tempEl = document.getElementById(`${node.id}-temp`);
-        if (tempEl) tempEl.textContent = fmt(temp === null ? null : C_TO_F(temp), 1);
+        if (tempEl) tempEl.textContent = fmt(temp, 1);
 
         const sgMini = document.getElementById(`${node.id}-sg-mini`);
         if (sgMini) sgMini.textContent = sg === null ? "\u2014" : fmt(sg, 4);
         const tempMini = document.getElementById(`${node.id}-temp-mini`);
-        if (tempMini) tempMini.textContent = temp === null ? "\u2014" : `${fmt(C_TO_F(temp), 1)}\u00b0F`;
+        if (tempMini) tempMini.textContent = temp === null ? "\u2014" : `${fmt(temp, 1)}\u00b0F`;
 
         setSparkline(document.getElementById(`${node.id}-sg-line`)?.closest("svg"), S.history[`sensor.${node.id}_specific_gravity`]);
         setSparkline(document.getElementById(`${node.id}-temp-line`)?.closest("svg"), S.history[`sensor.${node.id}_wine_temperature`]);
@@ -2689,7 +2697,7 @@
       const node = S.detailNode;
       const sg = toNumber(nodeState(node, "specific_gravity"));
       const tilt = toNumber(nodeState(node, "tilt"));
-      const temp = toNumber(nodeState(node, "wine_temperature"));
+      const temp = temperatureToF(nodeState(node, "wine_temperature"));
       const batt = toNumber(nodeState(node, "battery"));
       const volts = toNumber(nodeState(node, "battery_voltage"));
       const lastUpdate = toTimestamp(nodeState(node, "last_update"));
@@ -2721,7 +2729,7 @@
       };
       setText("detail-live-sg", fmt(sg, 4));
       setText("detail-live-tilt", tilt === null ? "\u2014" : `${tilt.toFixed(1)}\u00b0`);
-      setText("detail-live-temp", temp === null ? "\u2014" : `${C_TO_F(temp).toFixed(1)}\u00b0F`);
+      setText("detail-live-temp", temp === null ? "\u2014" : `${temp.toFixed(1)}\u00b0F`);
       setText("detail-live-batt", batt === null || batt < 0 || batt > 100 ? "\u2014" : `${Math.round(batt)}%`);
       setText("detail-live-volt", volts === null ? "\u2014" : `${volts.toFixed(2)} V`);
       setText("detail-live-updated", rel(lastUpdate));
@@ -2855,7 +2863,7 @@
       if (S.view !== "detail" || !S.detailNode) return;
       const node = S.detailNode;
       const sg = toNumber(nodeState(node, "specific_gravity"));
-      const temp = toNumber(nodeState(node, "wine_temperature"));
+      const temp = temperatureToF(nodeState(node, "wine_temperature"));
       const og = toNumber(S.states[`number.${node.id}_starting_gravity`]);
       const brix = brixFromSg(sg);
       const setText = (id, text) => {
@@ -2865,7 +2873,7 @@
       setText("adv-brix", brix === null ? "\u2014" : `${brix.toFixed(1)}\u00b0Bx`);
       setText("adv-potential-abv", sg === null ? "\u2014" : `${Math.max(0, (sg - 1) * 131.25).toFixed(1)}%`);
       setText("adv-points", sg === null ? "\u2014" : `${((sg - 1) * 1000).toFixed(0)} pts`);
-      setText("adv-temp-f", temp === null ? "\u2014" : `${C_TO_F(temp).toFixed(1)}\u00b0F`);
+      setText("adv-temp-f", temp === null ? "\u2014" : `${temp.toFixed(1)}\u00b0F`);
 
       const series = (S.detailHistory[`sensor.${node.id}_specific_gravity`] || []);
       let sgRate = null;
