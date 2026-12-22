@@ -281,7 +281,11 @@ class ReadingStore:
 
         ordered_sensors = [s for s in CORE_SENSOR_ORDER if s in sensor_names]
         ordered_sensors += sorted(sensor_names - set(CORE_SENSOR_ORDER))
-        header = ["timestamp", "node", "mac", "batch"] + ordered_sensors
+        header_names = {
+            sensor: ("wine_temperature_f" if sensor == "wine_temperature" else sensor)
+            for sensor in ordered_sensors
+        }
+        header = ["timestamp", "node", "mac", "batch"] + [header_names[s] for s in ordered_sensors]
         lines = [",".join(header)]
 
         def esc(value) -> str:
@@ -292,6 +296,14 @@ class ReadingStore:
                 return '"' + text.replace('"', '""') + '"'
             return text
 
+        def csv_sensor_value(sensor: str, value: str) -> str:
+            if sensor == "wine_temperature" and value != "":
+                try:
+                    return f"{float(value) * 9 / 5 + 32:.1f}"
+                except (TypeError, ValueError):
+                    return value
+            return value
+
         for (ts_ms, row_node, mac), values in sorted(groups.items(), key=lambda item: (item[0][0], item[0][1])):
             stamp = datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc).isoformat()
             batch_name = ""
@@ -301,6 +313,6 @@ class ReadingStore:
                 except Exception:  # noqa: BLE001
                     batch_name = ""
             row = [esc(stamp), esc(row_node), esc(mac), esc(batch_name)]
-            row += [esc(values.get(sensor, "")) for sensor in ordered_sensors]
+            row += [esc(csv_sensor_value(sensor, values.get(sensor, ""))) for sensor in ordered_sensors]
             lines.append(",".join(row))
         return "\n".join(lines) + ("\n" if len(lines) > 1 else "")

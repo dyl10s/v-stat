@@ -62,7 +62,11 @@ class VStatWebView(http.HomeAssistantView):
     requires_auth = False
 
     async def get(self, request: web.Request) -> web.Response:
-        return web.Response(text=WEB_INDEX_HTML, content_type="text/html")
+        return web.Response(
+            text=WEB_INDEX_HTML,
+            content_type="text/html",
+            headers={"Cache-Control": "no-store"},
+        )
 
 
 class VStatIconView(http.HomeAssistantView):

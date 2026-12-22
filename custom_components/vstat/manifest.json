@@ -1,12 +1,17 @@
 {
   "domain": "vstat",
   "name": "V-Stat",
-  "version": "1.11.0",
+  "version": "1.11.1",
   "config_flow": true,
   "iot_class": "local_push",
   "integration_type": "hub",
-  "dependencies": ["webhook", "zeroconf"],
-  "codeowners": ["@dyl10s"],
+  "dependencies": [
+    "webhook",
+    "zeroconf"
+  ],
+  "codeowners": [
+    "@dyl10s"
+  ],
   "documentation": "https://github.com/dyl10s/v-stat",
   "requirements": []
 }
