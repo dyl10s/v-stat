@@ -386,7 +386,22 @@ async def _async_broadcast_config(hass: HomeAssistant, entry: ConfigEntry) -> No
     if runtime is None:
         return
     webhook_id = entry.data[CONF_WEBHOOK_ID]
-    message = f"VSTAT1 {'|'.join(_candidate_urls(hass))} {webhook_id}".encode()
+    messages = [f"VSTAT1 {'|'.join(_candidate_urls(hass))} {webhook_id}".encode()]
+    intervals = []
+    for key, entity in runtime.get(RUNTIME_NUMBERS, {}).items():
+        if not key.endswith(":report_interval"):
+            continue
+        attrs = getattr(entity, "_attr_extra_state_attributes", {}) or {}
+        node_name = attrs.get("node")
+        value = getattr(entity, "native_value", None)
+        if (
+            isinstance(node_name, str)
+            and isinstance(value, (int, float))
+            and math.isfinite(value)
+        ):
+            intervals.append(f"{node_name}={int(round(value))}")
+    if intervals:
+        messages.append(("VSTAT2 " + ",".join(intervals)).encode())
 
     hosts = set(runtime.get(RUNTIME_GATEWAY_HOSTS, set()))
     if not hosts:
@@ -394,15 +409,16 @@ async def _async_broadcast_config(hass: HomeAssistant, entry: ConfigEntry) -> No
     loop = asyncio.get_running_loop()
     sent = False
     for host in hosts:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try:
-            sock.setblocking(False)
-            await loop.sock_sendto(sock, message, (host, UDP_CONFIG_PORT))
-            sent = True
-        except OSError as err:
-            _LOGGER.debug("V-Stat UDP config send to %s failed: %s", host, err)
-        finally:
-            sock.close()
+        for message in messages:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                sock.setblocking(False)
+                await loop.sock_sendto(sock, message, (host, UDP_CONFIG_PORT))
+                sent = True
+            except OSError as err:
+                _LOGGER.debug("V-Stat UDP config send to %s failed: %s", host, err)
+            finally:
+                sock.close()
     if not sent:
         _LOGGER.debug("V-Stat UDP config was not delivered to any gateway")
 
@@ -640,6 +656,20 @@ def _ensure_number_entities(
                 on_change=lambda _value, slug=node_slug: _recompute_specific_gravity(runtime, slug),
             ),
         )
+
+    def report_interval_changed(_value, slug=node_slug):
+        entry = runtime.get("entry")
+        if entry is not None:
+            hass.async_create_task(_async_broadcast_config(hass, entry))
+
+    ensure(
+        "report_interval",
+        VStatNumber(
+            node_slug, node_name, "report_interval", "Report Interval (s)", "mdi:timer-sand",
+            10, 86400, 1, 10,
+            on_change=report_interval_changed,
+        ),
+    )
     if new_entities:
         add_numbers(new_entities)
 
