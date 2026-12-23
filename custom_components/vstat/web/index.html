@@ -1347,7 +1347,7 @@
       tilt: {
         title: "Tilt",
         what: "The angle of the hydrometer's long axis away from vertical, calculated from the gravity vector measured by the LSM6DS3 accelerometer.",
-        formula: "tilt = atan2(sqrt(ay\u00b2 + az\u00b2), ax) \u00d7 180 / \u03c0",
+        formula: "tilt = atan2(sqrt(ay\u00b2 + az\u00b2), -ax) \u00d7 180 / \u03c0",
         use: "Tilt is the raw input for gravity calibration. Bigger tilt changes usually mean the hydrometer is moving or hasn't settled; wait for a steady value before calibrating."
       },
       wine_temperature: {
@@ -1445,20 +1445,40 @@
       showToast._timer = setTimeout(() => toast.classList.remove("show"), 2600);
     }
 
+    function tokenExpiryMs(token) {
+      try {
+        const part = String(token || "").split(".")[1];
+        if (!part) return null;
+        const padded = part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "=");
+        const payload = JSON.parse(atob(padded));
+        return typeof payload.exp === "number" ? payload.exp * 1000 : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function tokenUsable(token) {
+      if (!token) return false;
+      const exp = tokenExpiryMs(token);
+      return exp === null || exp > Date.now() + 5000;
+    }
+
     function getTokenFromStorage() {
       try {
+        const candidates = [];
         const direct = localStorage.getItem("hassTokens");
-        if (direct) {
-          const parsed = JSON.parse(direct);
-          if (parsed && parsed.access_token) return parsed.access_token;
-        }
+        if (direct) candidates.push(direct);
         for (let i = 0; i < localStorage.length; i++) {
           const key = localStorage.key(i);
           const raw = localStorage.getItem(key);
-          if (!raw || !raw.startsWith("{")) continue;
+          if (raw && raw.startsWith("{")) candidates.push(raw);
+        }
+        for (const raw of candidates) {
           try {
             const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed.access_token === "string") return parsed.access_token;
+            if (parsed && typeof parsed.access_token === "string" && tokenUsable(parsed.access_token)) {
+              return parsed.access_token;
+            }
           } catch (_) {}
         }
       } catch (_) {}
@@ -1466,7 +1486,8 @@
     }
 
     function getToken() {
-      if (S.token) return S.token;
+      if (S.token && tokenUsable(S.token)) return S.token;
+      S.token = null;
       const stored = getTokenFromStorage();
       if (stored) S.token = stored;
       return S.token;
@@ -1477,8 +1498,17 @@
         try {
           if (!win || win === window || !win.hassConnection) continue;
           const conn = await win.hassConnection;
-          const token = conn && conn.auth && conn.auth.accessToken;
-          if (token) {
+          const auth = conn && conn.auth;
+          if (!auth) continue;
+          let token = auth.accessToken;
+          const expired = typeof auth.expired === "boolean" ? auth.expired : !tokenUsable(token);
+          if ((expired || !tokenUsable(token)) && typeof auth.refreshAccessToken === "function") {
+            try {
+              await auth.refreshAccessToken();
+              token = auth.accessToken;
+            } catch (_) {}
+          }
+          if (tokenUsable(token)) {
             S.token = token;
             return token;
           }
@@ -1562,19 +1592,28 @@
             headers: authHeaders(),
             cache: "no-store"
           });
-          if (!res.ok) return [entityId, null];
+          if (!res.ok) {
+            if (res.status === 401) resolveToken();
+            return [entityId, undefined];
+          }
           return [entityId, await res.json()];
         } catch (_) {
-          return [entityId, null];
+          return [entityId, undefined];
         }
       }));
-      const next = {};
-      for (const [entityId, obj] of lists) next[entityId] = obj;
+      const next = { ...S.states };
+      let freshAny = false;
+      for (const [entityId, obj] of lists) {
+        if (obj !== undefined) {
+          next[entityId] = obj;
+          freshAny = true;
+        }
+      }
       S.states = next;
       S.lastRefresh = new Date();
-      const any = Object.values(next).some(Boolean);
-      document.getElementById("conn-dot").className = `dot ${any ? "live" : "bad"}`;
-      document.getElementById("conn-text").textContent = any ? "Connected to HA" : "Waiting for entities";
+      if (freshAny) document.getElementById("auth-overlay").classList.remove("show");
+      document.getElementById("conn-dot").className = `dot ${freshAny ? "live" : "bad"}`;
+      document.getElementById("conn-text").textContent = freshAny ? "Connected to HA" : "Waiting for entities";
     }
 
     function parseHistoryData(data) {

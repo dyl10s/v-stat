@@ -1,5 +1,6 @@
 #include "vstat_dynamic.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -25,11 +26,11 @@ static constexpr uint8_t KEY_BINARY_SENSOR = 3;
 static constexpr uint8_t KEY_PING = 4;
 static constexpr uint8_t KEY_ROLLING_CODE = 5;
 static constexpr size_t MAX_QUEUED_POSTS = 128;
-// Wait for the node's transmission burst to go quiet before posting its final values.
-static constexpr uint32_t NODE_BURST_QUIET_MS = 6000;
-
 static constexpr const char *NVS_NAMESPACE = "vstat";
 static constexpr const char *NVS_KEY_WEBHOOK_URL = "webhook_url";
+static constexpr const char *NVS_KEY_NODE_INTERVALS = "node_intervals";
+static constexpr uint32_t MIN_REPORT_INTERVAL_S = 10;
+static constexpr uint32_t MAX_REPORT_INTERVAL_S = 86400;
 
 static std::string load_saved_webhook_url() {
 #if defined(USE_ESP32)
@@ -66,6 +67,65 @@ static void save_webhook_url(const std::string &url) {
 #endif
 }
 
+static std::string load_nvs_string(const char *key) {
+#if defined(USE_ESP32)
+  nvs_handle_t handle;
+  if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &handle) != ESP_OK)
+    return "";
+  size_t length = 0;
+  if (nvs_get_str(handle, key, nullptr, &length) != ESP_OK) {
+    nvs_close(handle);
+    return "";
+  }
+  std::string value(length, '\0');
+  if (nvs_get_str(handle, key, value.data(), &length) != ESP_OK) {
+    nvs_close(handle);
+    return "";
+  }
+  nvs_close(handle);
+  while (!value.empty() && value.back() == '\0')
+    value.pop_back();
+  return value;
+#else
+  return "";
+#endif
+}
+
+static void save_nvs_string(const char *key, const std::string &value) {
+#if defined(USE_ESP32)
+  nvs_handle_t handle;
+  if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &handle) != ESP_OK)
+    return;
+  nvs_set_str(handle, key, value.c_str());
+  nvs_commit(handle);
+  nvs_close(handle);
+#endif
+}
+
+static bool valid_node_name(const std::string &name) {
+  if (name.empty() || name.size() > 64)
+    return false;
+  for (char c : name) {
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'))
+      return false;
+  }
+  return true;
+}
+
+static uint32_t parse_interval_seconds(const std::string &text) {
+  if (text.empty() || text.size() > 6)
+    return 0;
+  uint32_t value = 0;
+  for (char c : text) {
+    if (c < '0' || c > '9')
+      return 0;
+    value = value * 10 + static_cast<uint32_t>(c - '0');
+  }
+  if (value < MIN_REPORT_INTERVAL_S || value > MAX_REPORT_INTERVAL_S)
+    return 0;
+  return value;
+}
+
 static std::vector<std::string> split_string(const std::string &input, char delim) {
   std::vector<std::string> parts;
   size_t start = 0;
@@ -88,6 +148,34 @@ static std::string join_string(const std::vector<std::string> &parts, char delim
     out += parts[i];
   }
   return out;
+}
+
+static std::map<std::string, uint32_t> parse_interval_map(const std::string &text) {
+  std::map<std::string, uint32_t> result;
+  for (const auto &token : split_string(text, ',')) {
+    auto eq = token.find('=');
+    if (eq == std::string::npos)
+      continue;
+    std::string node = token.substr(0, eq);
+    if (!valid_node_name(node))
+      continue;
+    uint32_t seconds = parse_interval_seconds(token.substr(eq + 1));
+    if (seconds == 0)
+      continue;
+    result[node] = seconds;
+  }
+  return result;
+}
+
+static std::string format_interval_map(const std::map<std::string, uint32_t> &intervals) {
+  std::vector<std::string> parts;
+  parts.reserve(intervals.size());
+  char buf[80];
+  for (const auto &kv : intervals) {
+    snprintf(buf, sizeof(buf), "%s=%u", kv.first.c_str(), (unsigned) kv.second);
+    parts.emplace_back(buf);
+  }
+  return join_string(parts, ',');
 }
 
 static int hex_nibble(char c) {
@@ -224,6 +312,11 @@ void VStatDynamic::setup() {
       this->webhook_urls_ = std::move(saved_urls);
     }
   }
+  std::string saved_intervals = load_nvs_string(NVS_KEY_NODE_INTERVALS);
+  if (!saved_intervals.empty()) {
+    this->node_report_intervals_ = parse_interval_map(saved_intervals);
+    ESP_LOGI(TAG, "Loaded node report intervals: %s", saved_intervals.c_str());
+  }
   this->espnow_->register_receive_handler(this);
   ESP_LOGI(TAG, "Dynamic V-Stat receiver ready");
 }
@@ -232,6 +325,16 @@ void VStatDynamic::handle_config_udp(const std::vector<uint8_t> &data) {
   std::string msg(reinterpret_cast<const char *>(data.data()), data.size());
   while (!msg.empty() && (msg.back() == '\0' || msg.back() == '\n' || msg.back() == '\r'))
     msg.pop_back();
+  if (msg.rfind("VSTAT2 ", 0) == 0) {
+    auto intervals = parse_interval_map(msg.substr(7));
+    if (intervals.empty() || intervals == this->node_report_intervals_)
+      return;
+    this->node_report_intervals_ = std::move(intervals);
+    std::string formatted = format_interval_map(this->node_report_intervals_);
+    save_nvs_string(NVS_KEY_NODE_INTERVALS, formatted);
+    ESP_LOGI(TAG, "Node report intervals updated from Home Assistant: %s", formatted.c_str());
+    return;
+  }
   if (msg.rfind("VSTAT1 ", 0) != 0)
     return;
   std::string rest = msg.substr(7);
@@ -258,6 +361,10 @@ void VStatDynamic::handle_config_udp(const std::vector<uint8_t> &data) {
   }
   if (new_urls.empty())
     return;
+  // Try HTTPS endpoints before plain HTTP: an unreachable LAN candidate can
+  // stall the connector for the full timeout before falling back.
+  std::stable_partition(new_urls.begin(), new_urls.end(),
+                        [](const std::string &url) { return url.rfind("https://", 0) == 0; });
   if (new_urls == this->webhook_urls_)
     return;
   this->webhook_urls_ = std::move(new_urls);
@@ -354,7 +461,25 @@ bool VStatDynamic::on_receive(const espnow::ESPNowRecvInfo &info, const uint8_t 
   if (sensors.empty())
     return false;
 
-  uint32_t now_ms = millis();
+  uint32_t target_interval = 0;
+  auto desired = this->node_report_intervals_.find(node_name);
+  if (desired != this->node_report_intervals_.end()) {
+    target_interval = desired->second;
+  } else {
+    auto reported = sensors.find("report_interval");
+    if (reported != sensors.end() && std::isfinite(reported->second) && reported->second >= MIN_REPORT_INTERVAL_S &&
+        reported->second <= MAX_REPORT_INTERVAL_S) {
+      target_interval = static_cast<uint32_t>(lroundf(reported->second));
+    }
+  }
+  auto reported = sensors.find("report_interval");
+  std::string reported_str = reported != sensors.end() ? format_state_(reported->second, 0) : "none";
+  ESP_LOGD(TAG, "Packet from '%s': reported interval=%s, target=%u s", node_name.c_str(),
+           reported_str.c_str(), (unsigned) target_interval);
+  if (target_interval > 0) {
+    this->send_report_interval_(info.src_addr, target_interval);
+  }
+
   auto &state = this->nodes_[node_name];
   if (!state.seen_logged) {
     state.seen_logged = true;
@@ -370,22 +495,28 @@ bool VStatDynamic::on_receive(const espnow::ESPNowRecvInfo &info, const uint8_t 
   for (const auto &kv : sensors)
     state.values[kv.first] = kv.second;
   state.last_seen_iso = this->now_iso_();
-  state.last_packet_ms = now_ms;
-  state.dirty = true;
+  this->queue_node_update_(node_name, state);
 
   return false;
 }
 
 void VStatDynamic::loop() {
-  uint32_t now_ms = millis();
-  for (auto &entry : this->nodes_) {
-    auto &state = entry.second;
-    if (!state.dirty || now_ms - state.last_packet_ms < NODE_BURST_QUIET_MS)
-      continue;
-    state.dirty = false;
-    this->queue_node_update_(entry.first, state);
-  }
   this->send_next_post_();
+}
+
+void VStatDynamic::send_report_interval_(const uint8_t *peer, uint32_t seconds) {
+  if (this->espnow_ == nullptr)
+    return;
+  std::array<uint32_t, 4> words{};
+  words[0] = 0x47464356;  // "VCFG"
+  words[1] = seconds;
+  xxtea::encrypt(words.data(), words.size(), this->encryption_key_.data());
+  esp_err_t err = this->espnow_->send(peer, reinterpret_cast<const uint8_t *>(words.data()), sizeof(words));
+  if (err != ESP_OK) {
+    ESP_LOGW(TAG, "Failed to send report interval to node: %s", esp_err_to_name(err));
+  } else {
+    ESP_LOGD(TAG, "Sent report interval %u s to node", (unsigned) seconds);
+  }
 }
 
 void VStatDynamic::queue_node_update_(const std::string &node_name, NodeState &state) {
@@ -424,7 +555,7 @@ std::string VStatDynamic::build_node_payload_(const std::string &node_name, cons
   std::string tilt_state = "nan";
   std::string sg_state = "nan";
   if (get_value("accel_x", ax) && get_value("accel_y", ay) && get_value("accel_z", az)) {
-    float tilt = atan2f(sqrtf(ax * ax + ay * ay), az) * 180.0f / 3.14159265358979323846f;
+    float tilt = atan2f(sqrtf(ay * ay + az * az), -ax) * 180.0f / 3.14159265358979323846f;
     tilt_state = format_state_(tilt, 2);
     float sg = sg_offset_ + sg_scale_ * (tilt - tilt_ref_);
     sg_state = format_state_(sg, 4);
@@ -458,7 +589,7 @@ std::string VStatDynamic::build_node_payload_(const std::string &node_name, cons
   for (const auto &kv : values) {
     const std::string &id = kv.first;
     if (id == "accel_x" || id == "accel_y" || id == "accel_z" || id == "wine_temp" || id == "beer_temp" ||
-        id == "batt_pct" || id == "batt_v" || std::isnan(kv.second))
+        id == "batt_pct" || id == "batt_v" || id == "report_interval" || std::isnan(kv.second))
       continue;
     std::string id_slug = slugify_(id);
     if (id_slug.empty())
@@ -475,9 +606,7 @@ std::string VStatDynamic::build_node_payload_(const std::string &node_name, cons
   return body;
 }
 
-void VStatDynamic::update() {
-  this->queue_heartbeat_();
-}
+void VStatDynamic::update() { this->queue_heartbeat_(); }
 
 void VStatDynamic::queue_heartbeat_() {
   std::string iso = this->now_iso_();
@@ -497,7 +626,38 @@ void VStatDynamic::queue_webhook_(const std::string &body) {
 }
 
 void VStatDynamic::send_next_post_() {
-  if (this->posts_.empty() || this->http_ == nullptr || this->webhook_urls_.empty())
+  if (this->http_ == nullptr || this->webhook_urls_.empty())
+    return;
+  if (this->active_url_ >= this->webhook_urls_.size())
+    this->active_url_ = 0;
+
+  if (this->request_in_flight_) {
+    auto progress = this->active_request_->poll();
+    if (progress == http_request::HttpRequestProgress::HTTP_REQUEST_PROGRESS_PENDING)
+      return;
+
+    int status = this->active_request_->status_code;
+    bool ok = progress == http_request::HttpRequestProgress::HTTP_REQUEST_PROGRESS_DONE &&
+              status >= 200 && status < 300;
+    this->active_request_->end();
+    this->active_request_.reset();
+    this->request_in_flight_ = false;
+
+    if (ok) {
+      ESP_LOGD(TAG, "Webhook POST -> %d", status);
+      return;
+    }
+
+    ESP_LOGW(TAG, "Webhook POST failed (%s, HTTP %d)", this->webhook_urls_[this->active_url_].c_str(), status);
+    this->active_task_.attempts++;
+    if (this->active_task_.attempts < this->webhook_urls_.size()) {
+      this->active_url_ = (this->active_url_ + 1) % this->webhook_urls_.size();
+      this->posts_.push_front(std::move(this->active_task_));
+    }
+    return;
+  }
+
+  if (this->posts_.empty())
     return;
   PostTask task = std::move(this->posts_.front());
   this->posts_.pop_front();
@@ -505,28 +665,22 @@ void VStatDynamic::send_next_post_() {
   std::vector<http_request::Header> headers;
   headers.push_back(http_request::Header{"Content-Type", "application/json"});
 
-  if (this->active_url_ >= this->webhook_urls_.size())
-    this->active_url_ = 0;
-  const std::string &url = this->webhook_urls_[this->active_url_];
-  auto container = this->http_->post(url, task.body, headers);
-  int status = 0;
-  bool ok = false;
-  if (container != nullptr) {
-    status = container->status_code;
-    container->end();
-    ok = status >= 200 && status < 300;
-  }
-  if (ok) {
-    ESP_LOGD(TAG, "Webhook POST -> %d", status);
+  uint32_t timeout = this->http_->get_timeout();
+  auto container = this->http_->begin(this->webhook_urls_[this->active_url_].c_str(), "POST",
+                                       std::string(task.body), headers, {}, timeout);
+  if (container == nullptr) {
+    ESP_LOGW(TAG, "Webhook POST failed to start (%s)", this->webhook_urls_[this->active_url_].c_str());
+    task.attempts++;
+    if (task.attempts < this->webhook_urls_.size()) {
+      this->active_url_ = (this->active_url_ + 1) % this->webhook_urls_.size();
+      this->posts_.push_front(std::move(task));
+    }
     return;
   }
 
-  ESP_LOGW(TAG, "Webhook POST failed (%s, HTTP %d)", url.c_str(), status);
-  task.attempts++;
-  if (task.attempts < this->webhook_urls_.size()) {
-    this->active_url_ = (this->active_url_ + 1) % this->webhook_urls_.size();
-    this->posts_.push_front(std::move(task));
-  }
+  this->active_task_ = std::move(task);
+  this->active_request_ = std::move(container);
+  this->request_in_flight_ = true;
 }
 
 }  // namespace esphome::vstat_dynamic

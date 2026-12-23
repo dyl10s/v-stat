@@ -9,17 +9,17 @@ rail_len = 130.0
 rail_top = rail_z0 + rail_len
 
 batt_z0 = 4.0
-batt_z1 = 74.0
+batt_z1 = 79.0
 batt_len = batt_z1 - batt_z0
 wall_ro = 10.25
 wall_ri = 9.75
 cap_recess_r = 9.5
 
-probe_z0 = 78.0
+probe_z0 = 83.0
 probe_len = 70.0
-sleeve_z0 = 80.0
+sleeve_z0 = 85.0
 
-esp_z0 = 80.0
+esp_z0 = 85.0
 esp_len = 24.0
 esp_w = 18.4
 imu_z0 = 120.0
@@ -36,15 +36,26 @@ _win = box(20, 19.0, _win_len, z0=rail_z0)
 _ring = pipe(wall_ro, wall_ri, _win_len, segs=96, z0=rail_z0)
 _clip = box(40, 40, _win_len + 20, at=(-1.5 + 20, 0, rail_z0 + _win_len / 2))
 _wall = _ring | cut(_clip)
+_base_flare_o = cone(10.6, wall_ro, 12.0, segs=96, z0=rail_z0)
+_base_flare_i = cyl(wall_ri, 12.4, segs=96, z0=rail_z0 - 0.2)
+_base_flare = _base_flare_o | cut(_base_flare_i) | cut(_clip)
+_top_flare_o = cone(wall_ro, 10.6, 10.0, segs=96, z0=batt_z1 - 10.0)
+_top_flare_i = cyl(wall_ri, 10.4, segs=96, z0=batt_z1 - 10.2)
+_top_flare = _top_flare_o | cut(_top_flare_i) | cut(_clip)
 
 _stop_len = 1.5
-_stop = cyl(wall_ro, _stop_len, segs=96, z0=batt_z1)
+_stop = cyl(10.6, _stop_len, segs=96, z0=batt_z1)
 _stop_clip = box(40, 40, 20, at=(-1.5 - 20, 0, batt_z1 + _stop_len / 2))
 _stop_d = _stop | intersect(_stop_clip)
 
 _probe_boss = cyl(4.2, rail_top - sleeve_z0, segs=48, at=(-5.5, 0, 0), z0=sleeve_z0)
 _probe_bore = cyl(3.1, probe_len + 2.0, segs=48, at=(-5.5, 0, 0), z0=sleeve_z0 - 0.5)
-_rail_hole = cyl(1.6, rail_w, segs=32, axis=x, at=(0, 0, 77.0))
+_rail_hole = cyl(1.6, rail_w, segs=32, axis=x, at=(0, 0, 82.0))
+
+_floor_clear = cyl(cap_recess_r, 0.4, segs=96, z0=rail_z0 - 0.2)
+
+_wire_floor = box(11.0, 1.4, 0.7, at=(4.75, 0, 3.65))
+_wire_notch = box(0.8, 1.4, 12.1, at=(9.85, 0, 9.35))
 
 _esp_pocket = box(pocket_depth + 0.4, esp_w, esp_len, at=(2.0 - pocket_depth + (pocket_depth + 0.4) / 2, 0, esp_z0 + esp_len / 2))
 _imu_pocket = box(pocket_depth + 0.4, imu_w, imu_len, at=(2.0 - pocket_depth + (pocket_depth + 0.4) / 2, 0, imu_z0 + imu_len / 2))
@@ -64,9 +75,14 @@ _imu_tabs = box(0.5, 0.6, tab_len, at=[
 
 sled = _cap
   | cut(_cap_recess)
+  | cut(_wire_floor)
+  | cut(_wire_notch)
   | add(_rail)
   | cut(_win)
+  | cut(_floor_clear)
   | add(_wall)
+  | add(_base_flare)
+  | add(_top_flare)
   | add(_stop_d)
   | add(_probe_boss)
   | cut(_probe_bore)

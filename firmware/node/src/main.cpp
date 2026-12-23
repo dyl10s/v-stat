@@ -8,6 +8,7 @@
 #include <mbedtls/sha256.h>
 #include <OneWire.h>
 #include <DallasTemperature.h>
+#include <Preferences.h>
 
 #include <cmath>
 #include <cstdint>
@@ -26,6 +27,7 @@ constexpr uint8_t PIN_I2C_SCL = 9;
 constexpr uint8_t PIN_DALLAS = 5;
 constexpr uint8_t PIN_BATT_ADC = 1;
 constexpr uint8_t PIN_LED = 48;
+constexpr float IMU_Z_SIGN = -1.0f;
 
 constexpr uint8_t LSM6DS3_ADDR_PRIMARY = 0x6A;
 constexpr uint8_t LSM6DS3_ADDR_ALT = 0x6B;
@@ -37,8 +39,13 @@ constexpr uint8_t REG_CTRL6_C = 0x15;
 constexpr uint8_t REG_OUTX_L_XL = 0x28;
 
 constexpr uint8_t WIFI_CHANNEL = 6;
-constexpr uint64_t SLEEP_SECONDS = 10;
+constexpr uint32_t DEFAULT_SLEEP_SECONDS = 10;
+constexpr uint32_t MIN_SLEEP_SECONDS = 10;
+constexpr uint32_t MAX_SLEEP_SECONDS = 86400;
 constexpr uint32_t SEND_TIMEOUT_MS = 1000;
+constexpr uint32_t LISTEN_TIMEOUT_MS = 250;
+constexpr const char *PREF_NAMESPACE = "vstat";
+constexpr const char *PREF_KEY_SLEEP = "sleep_s";
 
 const uint8_t GATEWAY_MAC[6] = {0x98, 0x88, 0xE0, 0x71, 0x14, 0xC8};
 
@@ -52,8 +59,13 @@ uint32_t xxtea_key[8];
 uint8_t lsm6ds_addr = LSM6DS3_ADDR_PRIMARY;
 uint8_t lsm6ds_who = 0;
 bool lsm6ds_found = false;
+uint8_t dallas_devices = 0;
+uint8_t dallas_ds18 = 0;
+uint32_t sleep_seconds = DEFAULT_SLEEP_SECONDS;
 volatile bool send_done = false;
 volatile esp_now_send_status_t send_status = ESP_NOW_SEND_FAIL;
+volatile bool config_received = false;
+volatile uint32_t config_interval = 0;
 
 void i2c_write(uint8_t reg, uint8_t value) {
   Wire.beginTransmission(lsm6ds_addr);
@@ -109,6 +121,47 @@ void xxtea_encrypt(uint32_t *v, size_t n, const uint32_t *k) {
 #undef MX
 }
 
+void xxtea_decrypt(uint32_t *v, size_t n, const uint32_t *k) {
+  static constexpr uint32_t DELTA = 0x9e3779b9;
+  if (n == 0)
+    return;
+  uint32_t z, y, sum, e;
+  size_t p;
+  size_t q = 6 + 52 / n;
+  sum = q * DELTA;
+  y = v[0];
+#define MX ((((z >> 5) ^ (y << 2)) + ((y >> 3) ^ (z << 4))) ^ ((sum ^ y) + (k[(p ^ e) & 7] ^ z)))
+  while (q-- != 0) {
+    e = sum >> 2;
+    for (p = n - 1; p != 0; p--) {
+      z = v[p - 1];
+      y = v[p] -= MX;
+    }
+    z = v[n - 1];
+    y = v[0] -= MX;
+    sum -= DELTA;
+  }
+#undef MX
+}
+
+void load_sleep_seconds() {
+  Preferences prefs;
+  if (!prefs.begin(PREF_NAMESPACE, true))
+    return;
+  uint32_t saved = prefs.getUInt(PREF_KEY_SLEEP, DEFAULT_SLEEP_SECONDS);
+  prefs.end();
+  if (saved >= MIN_SLEEP_SECONDS && saved <= MAX_SLEEP_SECONDS)
+    sleep_seconds = saved;
+}
+
+void save_sleep_seconds() {
+  Preferences prefs;
+  if (!prefs.begin(PREF_NAMESPACE, false))
+    return;
+  prefs.putUInt(PREF_KEY_SLEEP, sleep_seconds);
+  prefs.end();
+}
+
 ImuReading read_imu() {
   ImuReading reading{};
   pinMode(PIN_I2C_SDA, INPUT_PULLUP);
@@ -157,7 +210,7 @@ ImuReading read_imu() {
   };
   reading.x = axis(&raw[0]);
   reading.y = axis(&raw[2]);
-  reading.z = axis(&raw[4]);
+  reading.z = IMU_Z_SIGN * axis(&raw[4]);
 
   // Power the IMU accelerometer down before deep sleep.
   i2c_write(REG_CTRL1_XL, 0x00);
@@ -216,6 +269,23 @@ void on_espnow_sent(const esp_now_send_info_t *info, esp_now_send_status_t statu
   send_done = true;
 }
 
+void on_espnow_recv(const esp_now_recv_info_t *info, const uint8_t *data, int length) {
+  if (info == nullptr || data == nullptr || length != 16)
+    return;
+  if (memcmp(info->src_addr, GATEWAY_MAC, 6) != 0)
+    return;
+  uint32_t words[4] = {};
+  memcpy(words, data, sizeof(words));
+  xxtea_decrypt(words, 4, xxtea_key);
+  if (memcmp(&words[0], "VCFG", 4) != 0)
+    return;
+  uint32_t interval = words[1];
+  if (interval < MIN_SLEEP_SECONDS || interval > MAX_SLEEP_SECONDS)
+    return;
+  config_interval = interval;
+  config_received = true;
+}
+
 bool init_espnow() {
   WiFi.mode(WIFI_STA);
   delay(100);
@@ -225,6 +295,7 @@ bool init_espnow() {
   esp_wifi_set_channel(WIFI_CHANNEL, WIFI_SECOND_CHAN_NONE);
   esp_wifi_set_ps(WIFI_PS_NONE);
   esp_now_register_send_cb(on_espnow_sent);
+  esp_now_register_recv_cb(on_espnow_recv);
 
   esp_now_peer_info_t peer = {};
   memcpy(peer.peer_addr, GATEWAY_MAC, 6);
@@ -265,6 +336,7 @@ size_t build_packet(uint8_t *packet, const ImuReading &imu, float wine_temp,
   add_sensor("wine_temp", wine_temp);
   add_sensor("batt_v", batt_v);
   add_sensor("batt_pct", batt_pct);
+  add_sensor("report_interval", static_cast<float>(sleep_seconds));
 
   while (pos % 4 != 0)
     packet[pos++] = 0;
@@ -280,7 +352,7 @@ void go_to_sleep() {
   gpio_hold_en(GPIO_NUM_48);
   gpio_deep_sleep_hold_en();
   Serial.flush();
-  esp_sleep_enable_timer_wakeup(SLEEP_SECONDS * 1000000ULL);
+  esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(sleep_seconds) * 1000000ULL);
   esp_deep_sleep_start();
 }
 
@@ -294,11 +366,30 @@ void setup() {
   digitalWrite(PIN_LED, LOW);
 
   init_xxtea_key();
+  load_sleep_seconds();
 
   OneWire one_wire(PIN_DALLAS);
   DallasTemperature dallas(&one_wire);
-  dallas.begin();
+  for (uint8_t attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0)
+      delay(200);
+    dallas.begin();
+    if (dallas.getDeviceCount() > 0)
+      break;
+  }
   dallas.setResolution(10);
+  dallas_devices = dallas.getDeviceCount();
+  dallas_ds18 = dallas.getDS18Count();
+#ifdef VSTAT_DEBUG
+  Serial.printf("DS18B20 devices=%u ds18=%u\n", dallas_devices, dallas_ds18);
+  for (uint8_t i = 0; i < dallas_devices; i++) {
+    DeviceAddress addr = {};
+    if (dallas.getAddress(addr, i)) {
+      Serial.printf("  ROM %02X%02X%02X%02X%02X%02X%02X%02X\n", addr[0], addr[1], addr[2], addr[3],
+                    addr[4], addr[5], addr[6], addr[7]);
+    }
+  }
+#endif
 
   ImuReading imu = read_imu();
   float wine_temp = read_wine_temp(one_wire, dallas);
@@ -313,20 +404,32 @@ void setup() {
   uint8_t packet[250] = {};
   size_t packet_len = build_packet(packet, imu, wine_temp, batt_v, batt_pct);
   send_done = false;
+  config_received = false;
   esp_now_send(GATEWAY_MAC, packet, packet_len);
 
   uint32_t started = millis();
   while (!send_done && millis() - started < SEND_TIMEOUT_MS)
     delay(5);
 
-  Serial.printf("sent=%s status=%d name=%s imu=%.4f,%.4f,%.4f temp=%.2f batt=%.2f/%.0f%%\n",
+  uint32_t listen_started = millis();
+  while (!config_received && millis() - listen_started < LISTEN_TIMEOUT_MS)
+    delay(2);
+  if (config_received && config_interval != sleep_seconds) {
+    sleep_seconds = config_interval;
+    save_sleep_seconds();
+  }
+
+  Serial.printf("sent=%s status=%d name=%s interval=%us imu=%.4f,%.4f,%.4f temp=%.2f batt=%.2f/%.0f%%\n",
                 send_done ? "yes" : "no", static_cast<int>(send_status), NODE_NAME,
-                imu.x, imu.y, imu.z, wine_temp, batt_v, batt_pct);
+                (unsigned) sleep_seconds, imu.x, imu.y, imu.z, wine_temp, batt_v, batt_pct);
 #ifdef VSTAT_DEBUG
-  Serial.printf("debug hold: IMU addr=0x%02X who=0x%02X found=%d\n",
-                lsm6ds_addr, lsm6ds_who, lsm6ds_found ? 1 : 0);
-  Serial.flush();
-  delay(8000);
+  for (int i = 0; i < 8; i++) {
+    Serial.printf("debug hold %d: interval=%us IMU addr=0x%02X who=0x%02X found=%d DS18B20 devices=%u ds18=%u temp=%.2f\n",
+                  i, (unsigned) sleep_seconds, lsm6ds_addr, lsm6ds_who, lsm6ds_found ? 1 : 0,
+                  dallas_devices, dallas_ds18, wine_temp);
+    Serial.flush();
+    delay(1000);
+  }
 #endif
   go_to_sleep();
 }

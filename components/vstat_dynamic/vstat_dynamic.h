@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -40,8 +41,6 @@ class VStatDynamic : public PollingComponent, public espnow::ESPNowReceivedPacke
     std::map<std::string, float> values;
     std::string last_seen_iso;
     std::string mac;
-    uint32_t last_packet_ms{0};
-    bool dirty{false};
     bool seen_logged{false};
   };
 
@@ -55,6 +54,7 @@ class VStatDynamic : public PollingComponent, public espnow::ESPNowReceivedPacke
   void queue_node_update_(const std::string &node_name, NodeState &state);
   void queue_heartbeat_();
   void send_next_post_();
+  void send_report_interval_(const uint8_t *peer, uint32_t seconds);
   std::string build_node_payload_(const std::string &node_name, const std::string &mac,
                                   const std::string &timestamp,
                                   const std::map<std::string, float> &values);
@@ -73,7 +73,11 @@ class VStatDynamic : public PollingComponent, public espnow::ESPNowReceivedPacke
   float sg_scale_{0.0f};
   float tilt_ref_{0.0f};
   std::map<std::string, NodeState> nodes_;
+  std::map<std::string, uint32_t> node_report_intervals_;
   std::deque<PostTask> posts_;
+  std::shared_ptr<http_request::HttpContainer> active_request_;
+  PostTask active_task_;
+  bool request_in_flight_{false};
 };
 
 }  // namespace esphome::vstat_dynamic

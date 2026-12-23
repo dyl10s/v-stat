@@ -47,6 +47,10 @@ time:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
+  # ESP-NOW needs the radio awake on the AP channel; power save and roaming
+  # scans cause missed ESP-NOW packets.
+  power_save_mode: none
+  post_connect_roaming: false
   ap:
     ssid: "V-Stat Gateway Fallback"
     password: !secret fallback_password
@@ -94,25 +98,12 @@ vstat_dynamic:
   sg_offset: ${sg_offset}
   sg_scale: ${sg_scale}
   tilt_ref: ${tilt_ref}
-  update_interval: 30s
 
 text_sensor:
   # Copy this into the node's gateway_mac substitution.
   - platform: wifi_info
     mac_address:
       name: "Gateway MAC"
-  # Heartbeat diagnostic on the ESPHome device; updates every 30s regardless of node data.
-  - platform: template
-    name: "Last Update"
-    id: gateway_last_update
-    entity_category: diagnostic
-    device_class: timestamp
-    update_interval: 30s
-    lambda: |-
-      auto now = id(sntp_time).utcnow();
-      if (!now.is_valid())
-        return std::string("");
-      return now.strftime("%Y-%m-%dT%H:%M:%SZ");
 
 # ABV is computed in Home Assistant from SG plus your original gravity, e.g.:
 #   {{ ((og - states('sensor.vstat_node_1_specific_gravity') | float) * 131.25) | round(2) }}
