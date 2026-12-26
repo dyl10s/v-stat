@@ -45,6 +45,38 @@ The V-Stat web UI includes the live fermentation dashboard and a **Setup & Calib
 
 Copy `custom_components/vstat` into your Home Assistant `config/custom_components/` directory and restart.
 
+## Battery life testing
+
+Two identical nodes ran overnight in tap water for the **Night Test** batches at
+the 10 s report interval to measure actual battery drain. Readings were sampled
+roughly every 10 s (median 10.0 s) and stored via the gateway.
+
+| Node | Test window (UTC) | Battery start | Battery end | Drop | Drain rate | Samples |
+| --- | --- | --- | --- | --- | --- | --- |
+| `vstat-node-1` | 2026-12-23 05:00:31 → 14:15:41 (9h15m) | 4.02 V / 80% | 3.99 V / 76% | 30 mV / 4% | -3.0 mV/h / -0.43%/h | 3195 |
+| `vstat-node-2` | 2026-12-23 04:53:45 → 14:15:39 (9h22m) | 3.96 V / 71% | 3.94 V / 68% | 20 mV / 3% | -2.0 mV/h / -0.31%/h | 3234 |
+
+Projected runtime to the firmware's 0% point (3.60 V), assuming wake-dominated
+energy use:
+
+| Node | 10 s | 300 s (5 min) | 600 s (10 min) |
+| --- | --- | --- | --- |
+| `vstat-node-1` | ~5.5–7.5 days (~6 days) | ~5.5–7.5 months | ~11–15 months |
+| `vstat-node-2` | ~7–9 days (~8 days) | ~7–9 months | ~14–18 months |
+
+Notes:
+
+- Battery percentages come from the firmware curve in `firmware/node/src/main.cpp`
+  (3.60 V = 0%, 4.20 V = 100%); voltage telemetry is rounded to 0.01 V and
+  battery to 1%, so these estimates are rough (~±30–50%).
+- Scaling assumes most energy is spent per wake/transmit; deep-sleep current,
+  self-discharge, and cell aging set a floor, so longer intervals eventually
+  yield diminishing returns.
+- **300 s** is a good default for fermentation monitoring (~6–9 months); **600 s**
+  targets roughly a year or more. Reducing wake overhead (I²C scan and the
+  250 ms config-listen window in `firmware/node/src/main.cpp`) would extend
+  runtime further.
+
 ## Development
 
 ESPHome configuration uses `secrets.yaml` (gitignored); see `secrets.example.yaml`.

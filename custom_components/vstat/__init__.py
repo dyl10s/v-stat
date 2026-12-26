@@ -183,13 +183,25 @@ class VStatReadingsCsvView(http.HomeAssistantView):
         )
 
 
+def _normalize_node_key(value: str) -> str:
+    return "".join(ch for ch in str(value).lower() if ch.isalnum())
+
+
 def _get_number_entity(hass: HomeAssistant, node: str, key: str):
+    target = _normalize_node_key(node)
     for runtime in hass.data.get(DOMAIN, {}).values():
         if not isinstance(runtime, dict):
             continue
-        entity = runtime.get(RUNTIME_NUMBERS, {}).get(f"{node}:{key}")
+        numbers = runtime.get(RUNTIME_NUMBERS, {})
+        entity = numbers.get(f"{node}:{key}")
         if entity is not None:
             return entity
+        for storage_key, candidate in numbers.items():
+            if not storage_key.endswith(f":{key}"):
+                continue
+            node_key = storage_key.rsplit(":", 1)[0]
+            if _normalize_node_key(node_key) == target:
+                return candidate
     return None
 
 
@@ -278,6 +290,33 @@ def _register_batch_services(hass: HomeAssistant, manager: BatchManager) -> None
             store.delete_readings, str(call.data["node"]), start_ms, end_ms
         )
 
+    async def async_handle_recompute_gravity(call: ServiceCall) -> None:
+        store: ReadingStore | None = hass.data.get(DOMAIN, {}).get("_reading_store")
+        if store is None:
+            return
+        node = str(call.data["node"])
+        start_ms = iso_to_ms(call.data.get("start"))
+        end_ms = iso_to_ms(call.data.get("end"))
+
+        def calibration(key: str, default: float) -> float:
+            if key in call.data:
+                return float(call.data[key])
+            entity = _get_number_entity(hass, node, key)
+            value = getattr(entity, "native_value", None) if entity is not None else None
+            if isinstance(value, (int, float)) and math.isfinite(value):
+                return float(value)
+            return default
+
+        await hass.async_add_executor_job(
+            store.recompute_specific_gravity,
+            node,
+            calibration("sg_offset", 1.0),
+            calibration("sg_scale", 0.0),
+            calibration("tilt_ref", 0.0),
+            start_ms,
+            end_ms,
+        )
+
     hass.services.async_register(
         DOMAIN,
         "start_batch",
@@ -341,6 +380,21 @@ def _register_batch_services(hass: HomeAssistant, manager: BatchManager) -> None
                 vol.Required("node"): str,
                 vol.Required("start"): str,
                 vol.Required("end"): str,
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "recompute_specific_gravity",
+        async_handle_recompute_gravity,
+        schema=vol.Schema(
+            {
+                vol.Required("node"): str,
+                vol.Optional("start"): str,
+                vol.Optional("end"): str,
+                vol.Optional("sg_offset"): vol.Coerce(float),
+                vol.Optional("sg_scale"): vol.Coerce(float),
+                vol.Optional("tilt_ref"): vol.Coerce(float),
             }
         ),
     )
@@ -562,6 +616,7 @@ async def _async_handle_webhook(
         if entity is not None and timestamp:
             entity.set_timestamp(timestamp)
     elif payload_type == "node":
+        _apply_calibrated_specific_gravity(runtime, payload)
         store = hass.data.get(DOMAIN, {}).get("_reading_store")
         if store is not None:
             try:
@@ -606,6 +661,33 @@ def _compute_sg_state(runtime: dict, node_slug: str) -> str:
     tilt_ref = _calibration_value(runtime, node_slug, "tilt_ref", 0.0)
     sg = offset + scale * (tilt - tilt_ref)
     return "nan" if not math.isfinite(sg) else f"{sg:.4f}"
+
+
+def _apply_calibrated_specific_gravity(runtime: dict, payload: dict) -> None:
+    node_name = payload.get("node")
+    sensors = payload.get("sensors")
+    if not isinstance(node_name, str) or not isinstance(sensors, dict):
+        return
+    tilt_meta = sensors.get("tilt")
+    if not isinstance(tilt_meta, dict):
+        return
+    tilt = _parse_state_float(tilt_meta.get("state"))
+    if tilt is None:
+        return
+    node_slug = slugify(node_name)
+    if not node_slug:
+        return
+    runtime.setdefault(RUNTIME_NODE_VALUES, {}).setdefault(node_slug, {})["tilt"] = tilt
+    sg_state = _compute_sg_state(runtime, node_slug)
+    sg_meta = sensors.get("specific_gravity")
+    if isinstance(sg_meta, dict):
+        sg_meta["state"] = sg_state
+    else:
+        sensors["specific_gravity"] = {
+            "state": sg_state,
+            "name": "Specific Gravity",
+            "state_class": "measurement",
+        }
 
 
 def _recompute_specific_gravity(runtime: dict, node_slug: str) -> None:

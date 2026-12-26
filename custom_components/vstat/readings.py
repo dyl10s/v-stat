@@ -157,6 +157,75 @@ class ReadingStore:
                         ),
                     )
 
+    def recompute_specific_gravity(
+        self,
+        node: str,
+        sg_offset: float,
+        sg_scale: float,
+        tilt_ref: float,
+        start_ms: int | None = None,
+        end_ms: int | None = None,
+    ) -> int:
+        if not (
+            math.isfinite(sg_offset)
+            and math.isfinite(sg_scale)
+            and math.isfinite(tilt_ref)
+        ):
+            return 0
+        with self._lock:
+            conn = self._conn
+            if conn is None:
+                return 0
+            def norm(value: str) -> str:
+                return "".join(ch for ch in str(value).lower() if ch.isalnum())
+            has_node = conn.execute(
+                "SELECT 1 FROM readings WHERE node = ? LIMIT 1", (node,)
+            ).fetchone()
+            if has_node is None:
+                target = norm(node)
+                for (candidate,) in conn.execute("SELECT DISTINCT node FROM readings"):
+                    if norm(candidate) == target:
+                        node = candidate
+                        break
+                else:
+                    return 0
+            where = [
+                "sg.node = ?",
+                "t.node = sg.node",
+                "sg.sensor = 'specific_gravity'",
+                "t.sensor = 'tilt'",
+                "t.packet_id = sg.packet_id",
+            ]
+            params: list = [node]
+            if start_ms is not None:
+                where.append("sg.ts_ms >= ?")
+                params.append(start_ms)
+            if end_ms is not None:
+                where.append("sg.ts_ms <= ?")
+                params.append(end_ms)
+            rows = conn.execute(
+                "SELECT sg.id, t.value FROM readings AS sg "
+                "JOIN readings AS t ON t.packet_id = sg.packet_id "
+                f"WHERE {' AND '.join(where)}",
+                params,
+            ).fetchall()
+            updates = []
+            for row_id, tilt in rows:
+                if tilt is None or not math.isfinite(tilt):
+                    continue
+                sg = sg_offset + sg_scale * (tilt - tilt_ref)
+                if not math.isfinite(sg):
+                    continue
+                updates.append((f"{sg:.4f}", sg, row_id))
+            if not updates:
+                return 0
+            with conn:
+                conn.executemany(
+                    "UPDATE readings SET state = ?, value = ? WHERE id = ?",
+                    updates,
+                )
+            return len(updates)
+
     def delete_readings(self, node: str, start_ms: int, end_ms: int) -> int:
         with self._lock:
             conn = self._conn
