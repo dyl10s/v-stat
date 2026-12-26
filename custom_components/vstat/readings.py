@@ -191,10 +191,7 @@ class ReadingStore:
                     return 0
             where = [
                 "sg.node = ?",
-                "t.node = sg.node",
                 "sg.sensor = 'specific_gravity'",
-                "t.sensor = 'tilt'",
-                "t.packet_id = sg.packet_id",
             ]
             params: list = [node]
             if start_ms is not None:
@@ -205,7 +202,8 @@ class ReadingStore:
                 params.append(end_ms)
             rows = conn.execute(
                 "SELECT sg.id, t.value FROM readings AS sg "
-                "JOIN readings AS t ON t.packet_id = sg.packet_id "
+                "JOIN readings AS t ON t.node = sg.node AND t.ts_ms = sg.ts_ms "
+                "AND t.sensor = 'tilt' "
                 f"WHERE {' AND '.join(where)}",
                 params,
             ).fetchall()
