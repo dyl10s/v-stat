@@ -1565,11 +1565,19 @@
       return value.toFixed(decimals);
     }
 
-    function statusFor(lastUpdate) {
+    function nodeReportInterval(node) {
+      const raw = S.states[`number.${node.id}_report_interval_s`]?.state;
+      const value = Number(raw);
+      return Number.isFinite(value) && value > 0 ? value : 300;
+    }
+
+    function statusFor(lastUpdate, intervalSeconds = 300) {
       if (!lastUpdate) return { cls: "muted", text: "No data" };
+      const interval = Math.max(10, Number(intervalSeconds) || 300);
+      const grace = Math.max(30, interval * 0.1);
       const age = (Date.now() - lastUpdate.getTime()) / 1000;
-      if (age < 150) return { cls: "live", text: "Live" };
-      if (age < 900) return { cls: "warn", text: "Stale" };
+      if (age <= interval + grace) return { cls: "live", text: "Live" };
+      if (age <= 2 * interval + grace) return { cls: "warn", text: "Stale" };
       return { cls: "bad", text: "Offline" };
     }
 
@@ -1972,7 +1980,7 @@
         const volts = toNumber(nodeState(node, "battery_voltage"));
         const lastUpdate = toTimestamp(nodeState(node, "last_update"));
 
-        const status = statusFor(lastUpdate);
+        const status = statusFor(lastUpdate, nodeReportInterval(node));
         const statusEl = document.getElementById(`${node.id}-status`);
         if (statusEl) {
           statusEl.textContent = status.text;
@@ -2351,7 +2359,7 @@
       const tilt = toNumber(nodeState(node, "tilt"));
       const sg = toNumber(nodeState(node, "specific_gravity"));
       const lastUpdate = toTimestamp(nodeState(node, "last_update"));
-      const status = statusFor(lastUpdate);
+      const status = statusFor(lastUpdate, nodeReportInterval(node));
       const statusEl = document.getElementById("cal-status");
       if (statusEl) {
         statusEl.textContent = status.text;
@@ -2740,7 +2748,7 @@
       const batt = toNumber(nodeState(node, "battery"));
       const volts = toNumber(nodeState(node, "battery_voltage"));
       const lastUpdate = toTimestamp(nodeState(node, "last_update"));
-      const status = statusFor(lastUpdate);
+      const status = statusFor(lastUpdate, nodeReportInterval(node));
 
       const statusEl = document.getElementById("detail-status");
       if (statusEl) {
