@@ -20,6 +20,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.storage import Store
 
 from .batches import BatchManager
 from .const import (
@@ -27,6 +28,7 @@ from .const import (
     DOMAIN,
     RUNTIME_ADD_ENTITIES,
     RUNTIME_ADD_NUMBERS,
+    RUNTIME_CALIBRATION,
     RUNTIME_ENTITIES,
     RUNTIME_GATEWAY_ENTITY,
     RUNTIME_NODE_VALUES,
@@ -500,15 +502,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.http.register_view(VStatDatabaseView(hass))
         domain_data["_views"] = True
 
+    calibration_store = Store(hass, 1, "vstat.calibration")
+    calibration = await calibration_store.async_load()
+    if not isinstance(calibration, dict):
+        calibration = {}
+
     runtime = {
         RUNTIME_ENTITIES: {},
         RUNTIME_ADD_ENTITIES: None,
         RUNTIME_NUMBERS: {},
         RUNTIME_ADD_NUMBERS: None,
         RUNTIME_NODE_VALUES: {},
+        RUNTIME_CALIBRATION: calibration,
         RUNTIME_GATEWAY_ENTITY: None,
         RUNTIME_WEBHOOK_ID: entry.data[CONF_WEBHOOK_ID],
         RUNTIME_GATEWAY_HOSTS: set(),
+        "calibration_store": calibration_store,
         "entry": entry,
     }
     domain_data[entry.entry_id] = runtime
@@ -644,9 +653,12 @@ def _parse_state_float(state) -> float | None:
 
 def _calibration_value(runtime: dict, node_slug: str, key: str, default: float) -> float:
     entity = runtime.get(RUNTIME_NUMBERS, {}).get(f"{node_slug}:{key}")
-    if entity is None:
-        return default
-    value = getattr(entity, "native_value", None)
+    if entity is not None:
+        value = getattr(entity, "native_value", None)
+        if isinstance(value, (int, float)) and math.isfinite(value):
+            return float(value)
+    saved = runtime.get(RUNTIME_CALIBRATION, {}).get(node_slug, {})
+    value = saved.get(key)
     if isinstance(value, (int, float)) and math.isfinite(value):
         return float(value)
     return default
@@ -690,6 +702,29 @@ def _apply_calibrated_specific_gravity(runtime: dict, payload: dict) -> None:
         }
 
 
+def _save_node_calibration(hass: HomeAssistant, runtime: dict, node_slug: str) -> None:
+    numbers = runtime.get(RUNTIME_NUMBERS, {})
+    values = {}
+    for key in ("sg_offset", "sg_scale", "tilt_ref"):
+        entity = numbers.get(f"{node_slug}:{key}")
+        if entity is None:
+            continue
+        value = getattr(entity, "native_value", None)
+        if isinstance(value, (int, float)) and math.isfinite(value):
+            values[key] = float(value)
+    if not values:
+        return
+    runtime.setdefault(RUNTIME_CALIBRATION, {})[node_slug] = values
+    store = runtime.get("calibration_store")
+    if store is not None:
+        hass.async_create_task(store.async_save(runtime[RUNTIME_CALIBRATION]))
+
+
+def _calibration_changed(hass: HomeAssistant, runtime: dict, node_slug: str) -> None:
+    _save_node_calibration(hass, runtime, node_slug)
+    _recompute_specific_gravity(runtime, node_slug)
+
+
 def _recompute_specific_gravity(runtime: dict, node_slug: str) -> None:
     entity = runtime.get(RUNTIME_ENTITIES, {}).get(f"{node_slug}_specific_gravity")
     if entity is not None:
@@ -729,13 +764,20 @@ def _ensure_number_entities(
         ("sg_scale", "SG Scale", "mdi:angle-acute", -0.050, 0.050, 0.000001, 0.0),
         ("tilt_ref", "Tilt Reference", "mdi:axis-arrow", -180.0, 180.0, 0.01, 0.0),
     )
+    saved_calibration = runtime.get(RUNTIME_CALIBRATION, {}).get(node_slug, {})
     for key, name, icon, min_value, max_value, step, default in cal_specs:
+        saved = saved_calibration.get(key)
+        initial = (
+            float(saved)
+            if isinstance(saved, (int, float)) and math.isfinite(saved)
+            else default
+        )
         ensure(
             key,
             VStatNumber(
                 node_slug, node_name, key, name, icon,
-                min_value, max_value, step, default,
-                on_change=lambda _value, slug=node_slug: _recompute_specific_gravity(runtime, slug),
+                min_value, max_value, step, initial,
+                on_change=lambda _value, slug=node_slug: _calibration_changed(hass, runtime, slug),
             ),
         )
 

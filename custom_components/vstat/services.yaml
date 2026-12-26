@@ -1,0 +1,27 @@
+start_batch:
+  name: Start batch
+  description: Start a new fermentation batch for a hydrometer node.
+
+stop_batch:
+  name: Stop batch
+  description: Stop the active fermentation batch for a hydrometer node.
+
+resume_batch:
+  name: Resume batch
+  description: Resume a previously saved fermentation batch.
+
+delete_batch:
+  name: Delete batch
+  description: Delete a fermentation batch without deleting its readings.
+
+update_batch:
+  name: Update batch
+  description: Update the name or time range of a fermentation batch.
+
+delete_readings:
+  name: Delete readings
+  description: Delete archived readings for a node and time range.
+
+recompute_specific_gravity:
+  name: Recompute specific gravity
+  description: Recompute archived specific gravity from tilt using calibration values.
